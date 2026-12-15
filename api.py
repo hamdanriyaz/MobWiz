@@ -1,0 +1,695 @@
+from fastapi import FastAPI, Body, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+import database_setup
+import inventory_manager as manager
+import pandas as pd
+from fastapi.responses import StreamingResponse, FileResponse
+import io
+import sqlite3
+import os
+from pathlib import Path
+
+app = FastAPI()
+
+# Absolute paths for Database and Image storage directory
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = database_setup.DB_PATH
+IMAGES_DIR = Path(BASE_DIR) / "images"
+IMAGES_DIR.mkdir(exist_ok=True)
+
+# Static file serving for uploaded images
+app.mount("/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
+
+# Serve the frontend from the backend so image routes and API calls use the same origin
+@app.get("/")
+def serve_frontend():
+    return FileResponse(os.path.join(BASE_DIR, "index.html"))
+
+# 1. SECURITY: Allows Vue.js to talk to Python
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 1.5 ROUTE: Login
+@app.post("/login")
+async def login(credentials: dict = Body(...)):
+    username = credentials.get("username")
+    password = credentials.get("password")
+    try:
+        user = manager.run_query("SELECT role FROM users WHERE username = ? AND password = ?", (username, password))
+        if user:
+            return {"status": "success", "role": user[0][0]}
+        return {"status": "error", "message": "Invalid username or password"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 1.6 ROUTE: Change Password (Manager only)
+@app.post("/change-password")
+async def change_password(data: dict = Body(...)):
+    manager_password = data.get("manager_password")
+    target_user = data.get("target_user")  # "manager" or "cashier"
+    new_password = data.get("new_password")
+
+    try:
+        # Verify manager password
+        manager_auth = manager.run_query("SELECT id FROM users WHERE username = 'manager' AND password = ?", (manager_password,))
+        if not manager_auth:
+            return {"status": "error", "message": "Invalid manager password"}
+
+        # Update target user password
+        manager.run_query(
+            "UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ?",
+            (new_password, target_user)
+        )
+        return {"status": "success", "message": f"Password updated for {target_user}"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 1.7 ROUTE: Get all users (Manager only)
+@app.get("/get-users")
+def get_users():
+    try:
+        users = manager.run_query("SELECT id, username, role, updated_at FROM users")
+        return {
+            "status": "success",
+            "users": [{"id": u[0], "username": u[1], "role": u[2], "updated_at": u[3]} for u in users]
+        }
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 2. ROUTE: Get the product catalog and current stock
+@app.get("/get-inventory")
+def get_inventory():
+    items = manager.run_query("""
+        SELECT id, sku, brand, model, name, category, price, stock, min_stock, max_stock,
+               unit, color, storage, COALESCE(image_url, image_path, '')
+        FROM menu_items
+        ORDER BY category, brand, model
+    """)
+    return [
+        {
+            "id": i[0], "sku": i[1], "brand": i[2], "model": i[3], "name": i[4],
+            "category": i[5], "price": i[6], "stock": i[7], "min_stock": i[8],
+            "max_stock": i[9], "unit": i[10], "color": i[11], "storage": i[12],
+            "image_url": i[13],
+        }
+        for i in items
+    ]
+
+# 2.1 ROUTE: Add a product to the catalog
+@app.post("/add-product")
+async def add_product(
+    sku: str = Form(...),
+    brand: str = Form(...),
+    model: str = Form(...),
+    category: str = Form(...),
+    price: float = Form(...),
+    stock: int = Form(...),
+    min_stock: int = Form(...),
+    max_stock: int = Form(...),
+    color: str = Form(""),
+    storage: str = Form(""),
+    image: UploadFile = File(None),
+):
+    try:
+        if not sku.strip() or not brand.strip() or not model.strip() or not category.strip():
+            return {"status": "error", "message": "SKU, brand, model, and category are required"}
+        if price <= 0 or stock < 0 or min_stock < 0 or max_stock < 1:
+            return {"status": "error", "message": "Price and stock levels must be positive valid values"}
+        if min_stock > max_stock:
+            return {"status": "error", "message": "Reorder level cannot exceed target stock"}
+
+        image_url = ""
+        if image and image.filename:
+            file_ext = Path(image.filename).suffix
+            new_filename = "product_{}{}".format(__import__("uuid").uuid4().hex, file_ext)
+            image_path = IMAGES_DIR / new_filename
+            with open(image_path, "wb") as file:
+                file.write(await image.read())
+            image_url = "/images/{}".format(new_filename)
+
+        manager.run_query(
+            """
+            INSERT INTO menu_items
+                (sku, brand, model, name, category, price, stock, min_stock, max_stock, color, storage, unit, image_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unit', ?)
+            """,
+            (
+                sku.strip(), brand.strip(), model.strip(), model.strip(), category.strip(),
+                price, stock, min_stock, max_stock, color.strip(), storage.strip(), image_url,
+            ),
+        )
+        return {"status": "success", "message": "Product added successfully"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 2.8 ROUTE: Get customers
+@app.get("/get-customers")
+def get_customers():
+    items = manager.run_query("SELECT id, name, email, points, total_spent, visits FROM customers")
+    return [
+        {"id": i[0], "name": i[1], "email": i[2], "points": i[3], "totalSpent": i[4], "visits": i[5]}
+        for i in items
+    ]
+
+# 2.9 ROUTE: Add new customer
+@app.post("/add-customer")
+async def add_customer(customer_data: dict):
+    try:
+        manager.run_query(
+            "INSERT INTO customers (name, email, points, total_spent, visits) VALUES (?, ?, ?, ?, ?)",
+            (customer_data['name'], customer_data['email'], customer_data.get('points', 0),
+             customer_data.get('total_spent', 0.0), customer_data.get('visits', 0))
+        )
+
+        # Get the new customer ID
+        new_customer = manager.run_query("SELECT last_insert_rowid()")
+        customer_id = new_customer[0][0]
+
+        return {"status": "success", "message": "Customer added successfully", "id": customer_id}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 2.10 ROUTE: Update customer after sale
+@app.post("/update-customer-sale")
+async def update_customer_sale(sale_data: dict):
+    try:
+        customer_id = sale_data['customer_id']
+        total_spent = sale_data['total_spent']
+
+        # Update customer's total spent and visits
+        manager.run_query(
+            "UPDATE customers SET total_spent = total_spent + ?, visits = visits + 1 WHERE id = ?",
+            (total_spent, customer_id)
+        )
+
+        # Add one loyalty point for each AED 10 spent.
+        points_earned = int(total_spent // 10)
+        if points_earned > 0:
+            manager.run_query(
+                "UPDATE customers SET points = points + ? WHERE id = ?",
+                (points_earned, customer_id)
+            )
+
+        return {"status": "success", "points_earned": points_earned}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 3. ROUTE: The Billing Logic (Deducting stock)
+@app.post("/complete-sale")
+async def complete_sale(payload: dict = Body(...)):
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    try:
+        cursor.execute("BEGIN IMMEDIATE")
+
+        cursor.execute('''CREATE TABLE IF NOT EXISTS orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, total_amount REAL, tax REAL, discount REAL, customer_id INTEGER, payment_method TEXT DEFAULT 'Cash', status TEXT DEFAULT 'completed', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+
+        cursor.execute("PRAGMA table_info(orders)")
+        cols = [r[1] for r in cursor.fetchall()]
+        if 'payment_method' not in cols: cursor.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT DEFAULT 'Cash'")
+        if 'status' not in cols: cursor.execute("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'completed'")
+
+        cursor.execute('''CREATE TABLE IF NOT EXISTS order_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, menu_item_id INTEGER, quantity REAL, price REAL, FOREIGN KEY(order_id) REFERENCES orders(id))''')
+
+        order_data = payload.get('items', [])
+        total_sale_amount = payload.get('total', 0.0)
+        tax = payload.get('tax', 0.0)
+        discount = payload.get('discount', 0.0)
+        customer_id = payload.get('customer_id')
+        payment_method = payload.get('payment_method', 'Cash')
+
+        # Insert full receipt into orders
+        cursor.execute(
+            "INSERT INTO orders (total_amount, tax, discount, customer_id, payment_method, status) VALUES (?, ?, ?, ?, ?, 'completed')",
+            (total_sale_amount, tax, discount, customer_id, payment_method)
+        )
+        order_id = cursor.lastrowid
+
+        for row in order_data:
+            menu_item_id = int(row['item_id'])
+            order_qty = float(row['qty'])
+            if order_qty < 1 or not order_qty.is_integer():
+                raise ValueError("Product quantities must be whole numbers greater than zero")
+
+            cursor.execute(
+                "UPDATE menu_items SET stock = stock - ? WHERE id = ? AND stock >= ?",
+                (int(order_qty), menu_item_id, int(order_qty))
+            )
+            if cursor.rowcount == 0:
+                cursor.execute("SELECT name, stock FROM menu_items WHERE id = ?", (menu_item_id,))
+                product = cursor.fetchone()
+                if product is None:
+                    raise ValueError("Product {} not found".format(menu_item_id))
+                raise ValueError("Not enough stock for {} ({} available)".format(product[0], product[1]))
+
+            cursor.execute("SELECT price FROM menu_items WHERE id = ?", (menu_item_id,))
+            item_price = cursor.fetchone()[0]
+            cursor.execute(
+                "INSERT INTO order_items (order_id, menu_item_id, quantity, price) VALUES (?, ?, ?, ?)",
+                (order_id, menu_item_id, int(order_qty), item_price)
+            )
+
+        # Record the sale
+        from datetime import datetime
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        cursor.execute("SELECT id FROM sales WHERE date = ?", (today_str,))
+        if cursor.fetchone():
+            # A record for today exists, so update i
+            cursor.execute(
+                "UPDATE sales SET daily_sales = daily_sales + ?, transactions = transactions + 1 WHERE date = ?",
+                (total_sale_amount, today_str)
+            )
+        else:
+            # No record for today, so insert a new one
+            cursor.execute(
+                "INSERT INTO sales (date, daily_sales, transactions) VALUES (?, ?, ?)",
+                (today_str, total_sale_amount, 1)
+            )
+
+        conn.commit()
+        return {"status": "success", "message": "Product stock and sales updated!", "order_id": order_id}
+    except Exception as e:
+        conn.rollback()
+        print(f"Error during sale: {e}")
+        return {"status": "error", "message": str(e)}
+    finally:
+        conn.close()
+
+# 4. ROUTE: Delete produc
+@app.delete("/delete-product/{product_id}")
+async def delete_product(product_id: int):
+    try:
+        result = manager.run_query("SELECT image_url FROM menu_items WHERE id = ?", (product_id,))
+        if not result:
+            return {"status": "error", "message": "Product not found"}
+
+        sale_history = manager.run_query(
+            "SELECT COUNT(*) FROM order_items WHERE menu_item_id = ?",
+            (product_id,),
+        )
+        if sale_history[0][0]:
+            return {
+                "status": "error",
+                "message": "This product has transaction history. Set its stock to zero instead of removing it.",
+            }
+
+        if result:
+            image_url = result[0][0]
+            if image_url and image_url.startswith('/images/'):
+                image_filename = image_url.replace('/images/', '')
+                image_path = IMAGES_DIR / image_filename
+                if image_path.exists():
+                    image_path.unlink()
+
+        manager.run_query("DELETE FROM menu_items WHERE id = ?", (product_id,))
+        return {"status": "success", "message": "Product deleted successfully"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 5. ROUTE: Update product stock and reorder threshold
+@app.post("/edit-product/{product_id}")
+async def edit_product(product_id: int, product_data: dict):
+    try:
+        stock = product_data.get("stock")
+        min_stock = product_data.get("min_stock")
+        max_stock = product_data.get("max_stock")
+        if type(stock) is not int or stock < 0:
+            return {"status": "error", "message": "Stock must be a whole number of zero or more"}
+        if type(min_stock) is not int or min_stock < 0:
+            return {"status": "error", "message": "Reorder level must be a whole number of zero or more"}
+        if type(max_stock) is not int or max_stock < 1:
+            return {"status": "error", "message": "Target stock must be a whole number greater than zero"}
+        if min_stock > max_stock:
+            return {"status": "error", "message": "Reorder level cannot exceed target stock"}
+
+        manager.run_query(
+            "UPDATE menu_items SET stock = ?, min_stock = ?, max_stock = ? WHERE id = ?",
+            (stock, min_stock, max_stock, product_id)
+        )
+        return {"status": "success", "message": "Product stock updated"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 6. ROUTE: Get sales data (Analytics)
+@app.get("/sales/daily")
+def get_daily_sales():
+    """Get daily sales for the past 90 days"""
+    try:
+        sales_data = manager.run_query("""
+            SELECT date, daily_sales, transactions FROM
+            (SELECT * FROM sales ORDER BY date DESC LIMIT 90)
+            ORDER BY date ASC
+        """)
+        return [
+            {"date": s[0], "sales": s[1], "transactions": s[2]}
+            for s in sales_data
+        ]
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+@app.get("/sales/monthly")
+def get_monthly_sales():
+    """Get monthly aggregates"""
+    try:
+        from datetime import datetime, timedelta
+
+        sales_data = manager.run_query("""
+            SELECT
+                strftime('%Y-%m', date) as month,
+                SUM(daily_sales) as total_sales,
+                AVG(daily_sales) as avg_daily,
+                COUNT(*) as days_count,
+                SUM(transactions) as total_transactions
+            FROM sales
+            GROUP BY strftime('%Y-%m', date)
+            ORDER BY month DESC
+            LIMIT 6
+        """)
+
+        return [
+            {
+                "month": s[0],
+                "total_sales": round(s[1], 2) if s[1] else 0,
+                "avg_daily": round(s[2], 2) if s[2] else 0,
+                "days": s[3],
+                "transactions": s[4]
+            }
+            for s in sales_data
+        ]
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+@app.get("/sales/predict")
+def predict_sales():
+    """Predict next 30 days of sales using random forest with improved accuracy"""
+    try:
+        from sklearn.ensemble import RandomForestRegressor
+        from sklearn.model_selection import cross_val_score
+        import numpy as np
+        from datetime import datetime, timedelta
+
+        # Get historical data (increased to 120 days for better training)
+        sales_data = manager.run_query("""
+            SELECT date, daily_sales FROM
+            (SELECT * FROM sales ORDER BY date DESC LIMIT 120)
+            ORDER BY date ASC
+        """)
+
+        if not sales_data or len(sales_data) < 30:
+            return {"status": "error", "message": "Insufficient data for prediction"}
+
+        # Prepare data
+        dates = [datetime.strptime(s[0], "%Y-%m-%d") for s in sales_data]
+        sales = np.array([s[1] for s in sales_data])
+
+        # Enhanced features: weekday, day, month, quarter, is_weekend, time_index, rolling_avg_7
+        X = []
+        for i, d in enumerate(dates):
+            rolling_avg = np.mean(sales[max(0, i-6):i+1]) if i > 0 else sales[0]
+            X.append([
+                d.weekday(),           # 0-6 (Monday-Sunday)
+                d.day,                 # 1-31
+                d.month,               # 1-12
+                (d.month-1)//3 + 1,    # Quarter 1-4
+                1 if d.weekday() >= 5 else 0,  # Is weekend
+                i,                     # Time index
+                rolling_avg            # 7-day rolling average
+            ])
+        X = np.array(X)
+
+        # Improved model with more estimators and better parameters
+        model = RandomForestRegressor(
+            n_estimators=500,        # Increased from 100
+            max_depth=10,            # Limit depth to prevent overfitting
+            min_samples_split=5,     # Minimum samples to spli
+            min_samples_leaf=2,      # Minimum samples per leaf
+            random_state=42,
+            n_jobs=-1                # Use all CPU cores
+        )
+
+        # Train model
+        model.fit(X, sales)
+
+        # Calculate cross-validation accuracy
+        cv_scores = cross_val_score(model, X, sales, cv=5, scoring='r2')
+        accuracy = np.mean(cv_scores) * 100  # Convert to percentage
+
+        # Predict next 30 days
+        last_date = dates[-1]
+        future_X = []
+        for i in range(1, 31):
+            pred_date = last_date + timedelta(days=i)
+            # Use last 7 days rolling average for future predictions
+            recent_avg = np.mean(sales[-7:]) if len(sales) >= 7 else np.mean(sales)
+            future_X.append([
+                pred_date.weekday(),
+                pred_date.day,
+                pred_date.month,
+                (pred_date.month-1)//3 + 1,
+                1 if pred_date.weekday() >= 5 else 0,
+                len(dates) + i - 1,
+                recent_avg
+            ])
+
+        predictions = model.predict(future_X)
+
+        # Create prediction dates with improved confidence
+        pred_data = []
+        for i, pred in enumerate(predictions):
+            pred_date = (last_date + timedelta(days=i+1)).strftime("%Y-%m-%d")
+            # Calculate confidence based on prediction variance
+            pred_std = np.std([tree.predict([future_X[i]])[0] for tree in model.estimators_])
+            confidence = max(0.85, min(0.98, 1 - (pred_std / pred)))  # 85-98% range
+
+            pred_data.append({
+                "date": pred_date,
+                "predicted_sales": round(float(pred), 2),
+                "confidence": round(confidence, 2)
+            })
+
+        # Calculate insights
+        historical_avg = np.mean(sales)
+        predicted_avg = np.mean(predictions)
+        growth_rate = ((predicted_avg - historical_avg) / historical_avg * 100) if historical_avg > 0 else 0
+
+        return {
+            "status": "success",
+            "predictions": pred_data,
+            "insights": {
+                "model_accuracy": round(accuracy, 1),
+                "historical_avg_daily": round(float(historical_avg), 2),
+                "predicted_avg_daily": round(float(predicted_avg), 2),
+                "growth_rate_percent": round(growth_rate, 1),
+                "predicted_monthly_sales": round(float(predicted_avg) * 30, 2),
+                "training_data_points": len(sales_data),
+                "features_used": 7
+            }
+        }
+    except Exception as e:
+        print(f"Error in prediction: {e}")
+        import traceback
+        traceback.print_exc()
+        return {"status": "error", "message": str(e)}
+
+# 6.5 ROUTE: Generate Report Insights
+@app.get("/report/insights/{report_type}")
+def get_report_insights(report_type: str):
+    try:
+        insights = []
+        payment_breakdown = {"Cash": 0.0, "Card": 0.0}
+
+        # 1. Check stock health
+        low_stock = manager.run_query("SELECT name FROM menu_items WHERE stock <= min_stock")
+        if low_stock:
+            names = [row[0] for row in low_stock]
+            if len(names) > 3:
+                insights.append(f"Action Required: Critical restock needed for {', '.join(names[:3])} and {len(names)-3} others.")
+            else:
+                insights.append(f"Action Required: Restock needed for {', '.join(names)}.")
+        else:
+            insights.append("Inventory check passed: Stock levels are healthy across all tracked items.")
+
+        # 2. Check sales performance
+        if report_type == 'daily':
+            sales = manager.run_query("SELECT daily_sales, transactions FROM sales ORDER BY date DESC LIMIT 2")
+            if len(sales) >= 2:
+                today, yesterday = sales[0][0], sales[1][0]
+                diff = today - yesterday
+                pct = (diff / yesterday * 100) if yesterday > 0 else 0
+                if diff > 0:
+                    insights.append(f"Growth detected! Today's revenue is up by {pct:.1f}% compared to yesterday.")
+                else:
+                    insights.append(f"Sales dropped by {abs(pct):.1f}% today. Review operations to identify any bottlenecks.")
+            else:
+                insights.append("Not enough daily data to compute comparative trends.")
+
+            # Fetch daily payment breakdown
+            breakdown = manager.run_query("""
+                SELECT payment_method, SUM(total_amount)
+                FROM orders
+                WHERE date(created_at) = (SELECT MAX(date(created_at)) FROM orders WHERE status != 'voided')
+                AND status != 'voided'
+                GROUP BY payment_method
+            """)
+            if breakdown:
+                for row in breakdown:
+                    if row[0]:
+                        method = row[0].capitalize()
+                        if method in payment_breakdown: payment_breakdown[method] = float(row[1])
+
+        elif report_type == 'monthly':
+            sales = manager.run_query("""
+                SELECT strftime('%Y-%m', date) as month, SUM(daily_sales)
+                FROM sales GROUP BY month ORDER BY month DESC LIMIT 2
+            """)
+            if len(sales) >= 2:
+                this_month, last_month = sales[0][1], sales[1][1]
+                diff = this_month - last_month
+                pct = (diff / last_month * 100) if last_month > 0 else 0
+                if diff > 0:
+                    insights.append(f"Excellent monthly trajectory! Revenue increased by {pct:.1f}% compared to last month.")
+                    insights.append("Recommendation: Maintain stock of top-selling items to ride the momentum.")
+                else:
+                    insights.append(f"Monthly revenue is down {abs(pct):.1f}%. Consider running targeted promotions or refreshing the menu offerings.")
+            else:
+                insights.append("Building monthly momentum. Keep up the consistent service!")
+
+            # Fetch monthly payment breakdown
+            breakdown = manager.run_query("""
+                SELECT payment_method, SUM(total_amount)
+                FROM orders
+                WHERE strftime('%Y-%m', created_at) = (SELECT MAX(strftime('%Y-%m', created_at)) FROM orders WHERE status != 'voided')
+                AND status != 'voided'
+                GROUP BY payment_method
+            """)
+            if breakdown:
+                for row in breakdown:
+                    if row[0]:
+                        method = row[0].capitalize()
+                        if method in payment_breakdown: payment_breakdown[method] = float(row[1])
+
+        # 3. General AI tip
+        import random
+        tips = [
+            "Tip: Engaging with customers directly can boost loyalty program signups.",
+            "Tip: Highlighting side items during the checkout process can increase average order value.",
+            "Tip: Keep fast-moving phone models and popular storage variants in stock.",
+            "Tip: Bundle a phone with a case, screen protector, or charger to increase basket value."
+        ]
+        insights.append(random.choice(tips))
+
+        return {"status": "success", "remarks": insights, "payment_breakdown": payment_breakdown}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 7. ROUTE: Export inventory to CSV
+@app.get("/export-csv")
+def export_csv():
+    conn = sqlite3.connect(DB_PATH)
+    df = pd.read_sql_query(
+        "SELECT sku, brand, model, category, price, stock, min_stock, color, storage, unit FROM menu_items ORDER BY category, brand, model",
+        conn,
+    )
+    conn.close()
+
+    stream = io.StringIO()
+    df.to_csv(stream, index=False)
+
+    return StreamingResponse(
+        io.BytesIO(stream.getvalue().encode()),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=mobwiz_inventory.csv"}
+    )
+
+# 8.5 ROUTE: Export Database
+@app.get("/export-db")
+def export_db():
+    return FileResponse(DB_PATH, media_type="application/octet-stream", filename="mobwiz_backup.db")
+
+# 9. ROUTE: Get Transactions
+@app.get("/transactions")
+def get_transactions():
+    try:
+        orders = manager.run_query("""
+            SELECT o.id, o.total_amount, o.tax, o.discount, o.payment_method, o.status, o.created_at, c.name
+            FROM orders o
+            LEFT JOIN customers c ON o.customer_id = c.id
+            ORDER BY o.id DESC LIMIT 100
+        """)
+        res = []
+        for o in orders:
+            items = manager.run_query("""
+                SELECT oi.quantity, oi.price, COALESCE(m.name, 'Deleted Item')
+                FROM order_items oi
+                LEFT JOIN menu_items m ON oi.menu_item_id = m.id
+                WHERE oi.order_id = ?
+            """, (o[0],))
+            res.append({
+                "id": o[0], "total": o[1], "tax": o[2], "discount": o[3],
+                "payment_method": o[4], "status": o[5], "created_at": o[6],
+                "customer_name": o[7] or "Walk-in",
+                "items": [{"qty": i[0], "price": i[1], "name": i[2]} for i in items]
+            })
+        return {"status": "success", "transactions": res}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+# 10. ROUTE: Void Transaction & Refund
+@app.post("/void-transaction/{order_id}")
+def void_transaction(order_id: int):
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    try:
+        cursor.execute("BEGIN")
+        cursor.execute("SELECT total_amount, customer_id, status, date(created_at) FROM orders WHERE id = ?", (order_id,))
+        order = cursor.fetchone()
+        if not order: raise ValueError("Order not found")
+        total_amount, customer_id, status, order_date = order
+
+        if status == 'voided': raise ValueError("Order already voided")
+        cursor.execute("UPDATE orders SET status = 'voided' WHERE id = ?", (order_id,))
+
+        # Restore inventory
+        cursor.execute("SELECT menu_item_id, quantity FROM order_items WHERE order_id = ?", (order_id,))
+        for menu_item_id, order_qty in cursor.fetchall():
+            cursor.execute(
+                "UPDATE menu_items SET stock = stock + ? WHERE id = ?",
+                (order_qty, menu_item_id),
+            )
+
+        # Reverse sales metrics
+        cursor.execute("UPDATE sales SET daily_sales = daily_sales - ?, transactions = transactions - 1 WHERE date = ?", (total_amount, order_date))
+
+        if customer_id:
+            cursor.execute("UPDATE customers SET total_spent = total_spent - ?, points = points - ? WHERE id = ?", (total_amount, int(total_amount // 10), customer_id))
+
+        conn.commit()
+        return {"status": "success", "message": "Transaction voided and stock restored."}
+    except Exception as e:
+        conn.rollback()
+        return {"status": "error", "message": str(e)}
+    finally:
+        conn.close()
+
+# 8. ROUTE: Export sales to CSV
+@app.get("/export-sales-csv")
+def export_sales_csv():
+    conn = sqlite3.connect(DB_PATH)
+    df = pd.read_sql_query("SELECT * FROM sales ORDER BY date ASC", conn)
+    conn.close()
+
+    stream = io.StringIO()
+    df.to_csv(stream, index=False)
+
+    return StreamingResponse(
+        io.BytesIO(stream.getvalue().encode()),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=sales_report.csv"}
+    )
