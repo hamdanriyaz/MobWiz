@@ -949,18 +949,42 @@ const configuredApiUrl = (window.MOBWIZ_API_URL || '').trim().replace(/\/+$/, ''
 const localHosts = ['localhost', '127.0.0.1'];
 const API_BASE_URL = configuredApiUrl || (localHosts.includes(window.location.hostname) ? window.location.origin : '');
 const apiUrl = path => `${API_BASE_URL}${path}`;
-const apiFetch = (path, options = {}) => {
+const apiFetch = async (path, options = {}) => {
   const headers = new Headers(options.headers || {});
-  const token = localStorage.getItem('mobwiz_token');
+  let token = localStorage.getItem('mobwiz_token');
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  return fetch(apiUrl(path), { ...options, headers }).then(response => {
-    if (response.status === 401 && token) {
+  let response = await fetch(apiUrl(path), { ...options, headers });
+  if (response.status === 401 && token) {
+    const refreshToken = localStorage.getItem('mobwiz_refresh_token');
+    if (refreshToken) {
+      try {
+        const refreshResponse = await fetch(apiUrl('/auth/refresh'), {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({refresh_token: refreshToken})
+        });
+        if (refreshResponse.ok) {
+          const session = await refreshResponse.json();
+          token = session.token;
+          localStorage.setItem('mobwiz_token', token);
+          if (session.refresh_token) {
+            localStorage.setItem('mobwiz_refresh_token', session.refresh_token);
+          }
+          headers.set('Authorization', `Bearer ${token}`);
+          response = await fetch(apiUrl(path), { ...options, headers });
+        }
+      } catch (error) {
+        console.error('Session refresh failed:', error);
+      }
+    }
+    if (response.status === 401) {
       localStorage.removeItem('mobwiz_token');
+      localStorage.removeItem('mobwiz_refresh_token');
       localStorage.removeItem('mobwiz_userRole');
       window.dispatchEvent(new Event('mobwiz-auth-expired'));
     }
-    return response;
-  });
+  }
+  return response;
 };
 
 createApp({
@@ -1034,6 +1058,9 @@ createApp({
           isLoggedIn.value = true;
           userRole.value = data.role;
           localStorage.setItem('mobwiz_token', data.token);
+          if (data.refresh_token) {
+            localStorage.setItem('mobwiz_refresh_token', data.refresh_token);
+          }
           localStorage.setItem('mobwiz_userRole', data.role);
           if (userRole.value === 'cashier') tab.value = 'pos';
           await fetchMenuItems();
@@ -1055,6 +1082,7 @@ createApp({
       loginPassword.value = '';
       tab.value = 'pos';
       localStorage.removeItem('mobwiz_token');
+      localStorage.removeItem('mobwiz_refresh_token');
       localStorage.removeItem('mobwiz_userRole');
     }
 
@@ -1214,7 +1242,7 @@ createApp({
     }
 
     function exportDB() {
-      downloadFile('/export-db', 'mobwiz_backup.db', "Database backup downloaded.");
+      downloadFile('/export-db', 'mobwiz_backup.zip', "Database backup downloaded.");
     }
 
     async function voidTransaction(id) {

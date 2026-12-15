@@ -14,9 +14,19 @@ services:
     envVars:
       - key: MOBWIZ_DATA_DIR
         value: /var/data
-      - key: MOBWIZ_SECRET_KEY
-        generateValue: true
+      - key: SUPABASE_URL
+        value: https://oilsrlgpkjcgrdqrmnmn.supabase.co
+      - key: SUPABASE_DB_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: MOBWIZ_MANAGER_EMAIL
+        sync: false
       - key: MOBWIZ_MANAGER_PASSWORD
+        sync: false
+      - key: MOBWIZ_CASHIER_EMAIL
         sync: false
       - key: MOBWIZ_CASHIER_PASSWORD
         sync: false

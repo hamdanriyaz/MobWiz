@@ -1,34 +1,36 @@
-import sqlite3
-
-from database_setup import DB_PATH, PRODUCTS
+from database_setup import PRODUCTS, connect_db, setup_database
 
 
-with sqlite3.connect(DB_PATH) as connection:
-    connection.executemany(
-        """
-        INSERT INTO menu_items
-            (sku, brand, model, name, category, price, stock, min_stock, max_stock, storage, color, unit)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(sku) DO UPDATE SET
-            brand = excluded.brand,
-            model = excluded.model,
-            name = excluded.name,
-            category = excluded.category,
-            price = excluded.price,
-            stock = excluded.stock,
-            min_stock = excluded.min_stock,
-            max_stock = excluded.max_stock,
-            storage = excluded.storage,
-            color = excluded.color,
-            unit = excluded.unit
-        """,
-        [
-            (
-                sku, brand, model, model, category, price, stock, min_stock,
-                max(stock * 2, 10), storage, color, unit
-            )
-            for sku, brand, model, category, price, stock, min_stock, storage, color, unit in PRODUCTS
-        ],
-    )
+setup_database()
+with connect_db() as connection:
+    with connection.cursor() as cursor:
+        cursor.executemany(
+            """
+            INSERT INTO menu_items
+                (sku, brand, model, name, category, price, stock, min_stock,
+                 max_stock, storage, color, unit)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (sku) DO UPDATE SET
+                brand = EXCLUDED.brand,
+                model = EXCLUDED.model,
+                name = EXCLUDED.name,
+                category = EXCLUDED.category,
+                price = EXCLUDED.price,
+                stock = EXCLUDED.stock,
+                min_stock = EXCLUDED.min_stock,
+                max_stock = EXCLUDED.max_stock,
+                storage = EXCLUDED.storage,
+                color = EXCLUDED.color,
+                unit = EXCLUDED.unit
+            """,
+            [
+                (
+                    sku, brand, model, model, category, price, stock, min_stock,
+                    max(stock * 2, 10), storage, color, unit
+                )
+                for sku, brand, model, category, price, stock, min_stock,
+                storage, color, unit in PRODUCTS
+            ],
+        )
 
 print("MobWiz starter phones, tablets, wearables, audio, and accessories are ready.")

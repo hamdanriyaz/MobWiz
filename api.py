@@ -2,30 +2,40 @@ from fastapi import FastAPI, Body, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from auth import create_access_token, hash_password, verify_access_token, verify_password
 import database_setup
 import inventory_manager as manager
 import pandas as pd
 from fastapi.responses import StreamingResponse, FileResponse
 import io
-import sqlite3
 import os
+import zipfile
 from pathlib import Path
-
-if os.environ.get("RENDER") and not os.environ.get("MOBWIZ_SECRET_KEY"):
-    raise RuntimeError("Set MOBWIZ_SECRET_KEY in the deployment environment")
+from starlette.concurrency import run_in_threadpool
+from supabase_auth import (
+    SupabaseAuthError,
+    authenticate,
+    change_password as change_supabase_password,
+    login as supabase_login,
+    provision_users,
+    refresh_session,
+)
 
 app = FastAPI()
 
 # Persistent files can live on a mounted volume in production.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = database_setup.DB_PATH
 DATA_DIR = Path(os.environ.get("MOBWIZ_DATA_DIR", BASE_DIR)).resolve()
 IMAGES_DIR = DATA_DIR / "images"
 IMAGES_DIR.mkdir(exist_ok=True)
 
 # Static file serving for uploaded images
 app.mount("/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
+
+
+@app.on_event("startup")
+def provision_supabase_auth_users():
+    database_setup.setup_database()
+    provision_users()
 
 # Serve the frontend from the backend so image routes and API calls use the same origin
 @app.get("/")
@@ -59,14 +69,25 @@ app.add_middleware(
 async def authenticate_api_request(request, call_next):
     path = request.url.path
     public_paths = {
-        "/", "/config.js", "/health", "/login", "/docs", "/openapi.json", "/redoc"
+        "/", "/config.js", "/health", "/login", "/auth/refresh",
+        "/docs", "/openapi.json", "/redoc",
     }
     if request.method == "OPTIONS" or path in public_paths or path.startswith("/images/"):
         return await call_next(request)
 
     authorization = request.headers.get("Authorization", "")
     scheme, _, token = authorization.partition(" ")
-    claims = verify_access_token(token) if scheme.lower() == "bearer" else None
+    try:
+        claims = (
+            await run_in_threadpool(authenticate, token)
+            if scheme.lower() == "bearer" and token
+            else None
+        )
+    except SupabaseAuthError:
+        return JSONResponse(
+            {"detail": "Authentication service is unavailable"},
+            status_code=503,
+        )
     if claims is None:
         return JSONResponse({"detail": "Authentication required"}, status_code=401)
 
@@ -93,27 +114,29 @@ async def login(credentials: dict = Body(...)):
     username = credentials.get("username")
     password = credentials.get("password")
     try:
-        user = manager.run_query(
-            "SELECT id, password, role FROM users WHERE username = ?",
-            (username,),
+        session = supabase_login(username, password)
+    except SupabaseAuthError:
+        return JSONResponse(
+            {"detail": "Authentication service is unavailable"},
+            status_code=503,
         )
-        if user:
-            user_id, stored_password, role = user[0]
-            is_valid, needs_rehash = verify_password(password or "", stored_password)
-            if is_valid:
-                if needs_rehash:
-                    manager.run_query(
-                        "UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                        (hash_password(password), user_id),
-                    )
-                return {
-                    "status": "success",
-                    "role": role,
-                    "token": create_access_token(username, role),
-                }
-        return {"status": "error", "message": "Invalid username or password"}
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
+    if session:
+        return session
+    return {"status": "error", "message": "Invalid username or password"}
+
+
+@app.post("/auth/refresh")
+async def refresh_auth_session(data: dict = Body(...)):
+    try:
+        session = refresh_session(data.get("refresh_token"))
+    except SupabaseAuthError:
+        return JSONResponse(
+            {"detail": "Authentication service is unavailable"},
+            status_code=503,
+        )
+    if not session:
+        return JSONResponse({"detail": "Session expired"}, status_code=401)
+    return session
 
 # 1.6 ROUTE: Change Password (Manager only)
 @app.post("/change-password")
@@ -128,19 +151,13 @@ async def change_password(data: dict = Body(...)):
         if not isinstance(new_password, str) or len(new_password) < 12:
             return {"status": "error", "message": "New passwords must be at least 12 characters"}
 
-        # Verify manager password
-        manager_auth = manager.run_query(
-            "SELECT id, password FROM users WHERE username = 'manager'"
-        )
-        if not manager_auth or not verify_password(
-            manager_password or "", manager_auth[0][1]
-        )[0]:
+        if not supabase_login("manager", manager_password):
             return {"status": "error", "message": "Invalid manager password"}
 
-        # Update target user password
+        change_supabase_password(target_user, new_password)
         manager.run_query(
-            "UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ?",
-            (hash_password(new_password), target_user)
+            "UPDATE app_users SET updated_at = CURRENT_TIMESTAMP WHERE username = ?",
+            (target_user,),
         )
         return {"status": "success", "message": f"Password updated for {target_user}"}
     except Exception as e:
@@ -150,10 +167,15 @@ async def change_password(data: dict = Body(...)):
 @app.get("/get-users")
 def get_users():
     try:
-        users = manager.run_query("SELECT id, username, role, updated_at FROM users")
+        users = manager.run_query(
+            "SELECT username, role, updated_at FROM app_users ORDER BY username"
+        )
         return {
             "status": "success",
-            "users": [{"id": u[0], "username": u[1], "role": u[2], "updated_at": u[3]} for u in users]
+            "users": [
+                {"id": u[0], "username": u[0], "role": u[1], "updated_at": u[2]}
+                for u in users
+            ],
         }
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -237,15 +259,21 @@ def get_customers():
 @app.post("/add-customer")
 async def add_customer(customer_data: dict):
     try:
-        manager.run_query(
-            "INSERT INTO customers (name, email, points, total_spent, visits) VALUES (?, ?, ?, ?, ?)",
-            (customer_data['name'], customer_data['email'], customer_data.get('points', 0),
-             customer_data.get('total_spent', 0.0), customer_data.get('visits', 0))
+        inserted = manager.run_query(
+            """
+            INSERT INTO customers (name, email, points, total_spent, visits)
+            VALUES (?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            (
+                customer_data["name"],
+                customer_data["email"],
+                customer_data.get("points", 0),
+                customer_data.get("total_spent", 0.0),
+                customer_data.get("visits", 0),
+            ),
         )
-
-        # Get the new customer ID
-        new_customer = manager.run_query("SELECT last_insert_rowid()")
-        customer_id = new_customer[0][0]
+        customer_id = inserted[0][0]
 
         return {"status": "success", "message": "Customer added successfully", "id": customer_id}
     except Exception as e:
@@ -279,22 +307,7 @@ async def update_customer_sale(sale_data: dict):
 # 3. ROUTE: The Billing Logic (Deducting stock)
 @app.post("/complete-sale")
 async def complete_sale(payload: dict = Body(...)):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
     try:
-        cursor.execute("BEGIN IMMEDIATE")
-
-        cursor.execute('''CREATE TABLE IF NOT EXISTS orders (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, total_amount REAL, tax REAL, discount REAL, customer_id INTEGER, payment_method TEXT DEFAULT 'Cash', status TEXT DEFAULT 'completed', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
-
-        cursor.execute("PRAGMA table_info(orders)")
-        cols = [r[1] for r in cursor.fetchall()]
-        if 'payment_method' not in cols: cursor.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT DEFAULT 'Cash'")
-        if 'status' not in cols: cursor.execute("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'completed'")
-
-        cursor.execute('''CREATE TABLE IF NOT EXISTS order_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, menu_item_id INTEGER, quantity REAL, price REAL, FOREIGN KEY(order_id) REFERENCES orders(id))''')
-
         order_data = payload.get('items', [])
         total_sale_amount = payload.get('total', 0.0)
         tax = payload.get('tax', 0.0)
@@ -302,62 +315,80 @@ async def complete_sale(payload: dict = Body(...)):
         customer_id = payload.get('customer_id')
         payment_method = payload.get('payment_method', 'Cash')
 
-        # Insert full receipt into orders
-        cursor.execute(
-            "INSERT INTO orders (total_amount, tax, discount, customer_id, payment_method, status) VALUES (?, ?, ?, ?, ?, 'completed')",
-            (total_sale_amount, tax, discount, customer_id, payment_method)
-        )
-        order_id = cursor.lastrowid
-
-        for row in order_data:
-            menu_item_id = int(row['item_id'])
-            order_qty = float(row['qty'])
-            if order_qty < 1 or not order_qty.is_integer():
-                raise ValueError("Product quantities must be whole numbers greater than zero")
-
-            cursor.execute(
-                "UPDATE menu_items SET stock = stock - ? WHERE id = ? AND stock >= ?",
-                (int(order_qty), menu_item_id, int(order_qty))
-            )
-            if cursor.rowcount == 0:
-                cursor.execute("SELECT name, stock FROM menu_items WHERE id = ?", (menu_item_id,))
-                product = cursor.fetchone()
-                if product is None:
-                    raise ValueError("Product {} not found".format(menu_item_id))
-                raise ValueError("Not enough stock for {} ({} available)".format(product[0], product[1]))
-
-            cursor.execute("SELECT price FROM menu_items WHERE id = ?", (menu_item_id,))
-            item_price = cursor.fetchone()[0]
-            cursor.execute(
-                "INSERT INTO order_items (order_id, menu_item_id, quantity, price) VALUES (?, ?, ?, ?)",
-                (order_id, menu_item_id, int(order_qty), item_price)
-            )
-
-        # Record the sale
         from datetime import datetime
-        today_str = datetime.now().strftime("%Y-%m-%d")
-        cursor.execute("SELECT id FROM sales WHERE date = ?", (today_str,))
-        if cursor.fetchone():
-            # A record for today exists, so update i
-            cursor.execute(
-                "UPDATE sales SET daily_sales = daily_sales + ?, transactions = transactions + 1 WHERE date = ?",
-                (total_sale_amount, today_str)
-            )
-        else:
-            # No record for today, so insert a new one
-            cursor.execute(
-                "INSERT INTO sales (date, daily_sales, transactions) VALUES (?, ?, ?)",
-                (today_str, total_sale_amount, 1)
-            )
+        with manager.connect_db() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO orders
+                        (total_amount, tax, discount, customer_id, payment_method, status)
+                    VALUES (%s, %s, %s, %s, %s, 'completed')
+                    RETURNING id
+                    """,
+                    (
+                        total_sale_amount, tax, discount, customer_id, payment_method
+                    ),
+                )
+                order_id = cursor.fetchone()[0]
 
-        conn.commit()
+                for row in order_data:
+                    menu_item_id = int(row["item_id"])
+                    order_qty = float(row["qty"])
+                    if order_qty < 1 or not order_qty.is_integer():
+                        raise ValueError(
+                            "Product quantities must be whole numbers greater than zero"
+                        )
+
+                    cursor.execute(
+                        """
+                        UPDATE menu_items
+                        SET stock = stock - %s
+                        WHERE id = %s AND stock >= %s
+                        """,
+                        (int(order_qty), menu_item_id, int(order_qty)),
+                    )
+                    if cursor.rowcount == 0:
+                        cursor.execute(
+                            "SELECT name, stock FROM menu_items WHERE id = %s",
+                            (menu_item_id,),
+                        )
+                        product = cursor.fetchone()
+                        if product is None:
+                            raise ValueError("Product {} not found".format(menu_item_id))
+                        raise ValueError(
+                            "Not enough stock for {} ({} available)".format(
+                                product[0], product[1]
+                            )
+                        )
+
+                    cursor.execute(
+                        "SELECT price FROM menu_items WHERE id = %s",
+                        (menu_item_id,),
+                    )
+                    item_price = cursor.fetchone()[0]
+                    cursor.execute(
+                        """
+                        INSERT INTO order_items (order_id, menu_item_id, quantity, price)
+                        VALUES (%s, %s, %s, %s)
+                        """,
+                        (order_id, menu_item_id, int(order_qty), item_price),
+                    )
+
+                today = datetime.now().date()
+                cursor.execute(
+                    """
+                    INSERT INTO sales (date, daily_sales, transactions)
+                    VALUES (%s, %s, 1)
+                    ON CONFLICT (date) DO UPDATE
+                    SET daily_sales = sales.daily_sales + EXCLUDED.daily_sales,
+                        transactions = sales.transactions + 1
+                    """,
+                    (today, total_sale_amount),
+                )
         return {"status": "success", "message": "Product stock and sales updated!", "order_id": order_id}
     except Exception as e:
-        conn.rollback()
         print(f"Error during sale: {e}")
         return {"status": "error", "message": str(e)}
-    finally:
-        conn.close()
 
 # 4. ROUTE: Delete produc
 @app.delete("/delete-product/{product_id}")
@@ -420,7 +451,7 @@ def get_daily_sales():
     """Get daily sales for the past 90 days"""
     try:
         sales_data = manager.run_query("""
-            SELECT date, daily_sales, transactions FROM
+            SELECT TO_CHAR(date, 'YYYY-MM-DD'), daily_sales, transactions FROM
             (SELECT * FROM sales ORDER BY date DESC LIMIT 90)
             ORDER BY date ASC
         """)
@@ -439,13 +470,13 @@ def get_monthly_sales():
 
         sales_data = manager.run_query("""
             SELECT
-                strftime('%Y-%m', date) as month,
+                TO_CHAR(date, 'YYYY-MM') as month,
                 SUM(daily_sales) as total_sales,
                 AVG(daily_sales) as avg_daily,
                 COUNT(*) as days_count,
                 SUM(transactions) as total_transactions
             FROM sales
-            GROUP BY strftime('%Y-%m', date)
+            GROUP BY TO_CHAR(date, 'YYYY-MM')
             ORDER BY month DESC
             LIMIT 6
         """)
@@ -474,7 +505,7 @@ def predict_sales():
 
         # Get historical data (increased to 120 days for better training)
         sales_data = manager.run_query("""
-            SELECT date, daily_sales FROM
+            SELECT TO_CHAR(date, 'YYYY-MM-DD'), daily_sales FROM
             (SELECT * FROM sales ORDER BY date DESC LIMIT 120)
             ORDER BY date ASC
         """)
@@ -611,7 +642,9 @@ def get_report_insights(report_type: str):
             breakdown = manager.run_query("""
                 SELECT payment_method, SUM(total_amount)
                 FROM orders
-                WHERE date(created_at) = (SELECT MAX(date(created_at)) FROM orders WHERE status != 'voided')
+                WHERE created_at::date = (
+                    SELECT MAX(created_at::date) FROM orders WHERE status != 'voided'
+                )
                 AND status != 'voided'
                 GROUP BY payment_method
             """)
@@ -623,7 +656,7 @@ def get_report_insights(report_type: str):
 
         elif report_type == 'monthly':
             sales = manager.run_query("""
-                SELECT strftime('%Y-%m', date) as month, SUM(daily_sales)
+                SELECT TO_CHAR(date, 'YYYY-MM') as month, SUM(daily_sales)
                 FROM sales GROUP BY month ORDER BY month DESC LIMIT 2
             """)
             if len(sales) >= 2:
@@ -642,7 +675,10 @@ def get_report_insights(report_type: str):
             breakdown = manager.run_query("""
                 SELECT payment_method, SUM(total_amount)
                 FROM orders
-                WHERE strftime('%Y-%m', created_at) = (SELECT MAX(strftime('%Y-%m', created_at)) FROM orders WHERE status != 'voided')
+                WHERE TO_CHAR(created_at, 'YYYY-MM') = (
+                    SELECT MAX(TO_CHAR(created_at, 'YYYY-MM'))
+                    FROM orders WHERE status != 'voided'
+                )
                 AND status != 'voided'
                 GROUP BY payment_method
             """)
@@ -669,12 +705,14 @@ def get_report_insights(report_type: str):
 # 7. ROUTE: Export inventory to CSV
 @app.get("/export-csv")
 def export_csv():
-    conn = sqlite3.connect(DB_PATH)
-    df = pd.read_sql_query(
+    columns = [
+        "sku", "brand", "model", "category", "price", "stock",
+        "min_stock", "color", "storage", "unit",
+    ]
+    rows = manager.run_query(
         "SELECT sku, brand, model, category, price, stock, min_stock, color, storage, unit FROM menu_items ORDER BY category, brand, model",
-        conn,
     )
-    conn.close()
+    df = pd.DataFrame(rows, columns=columns)
 
     stream = io.StringIO()
     df.to_csv(stream, index=False)
@@ -688,7 +726,47 @@ def export_csv():
 # 8.5 ROUTE: Export Database
 @app.get("/export-db")
 def export_db():
-    return FileResponse(DB_PATH, media_type="application/octet-stream", filename="mobwiz_backup.db")
+    tables = {
+        "inventory.csv": (
+            "SELECT * FROM menu_items ORDER BY id",
+            [
+                "id", "name", "price", "category", "image_url", "image_path",
+                "sku", "brand", "model", "color", "storage", "stock",
+                "min_stock", "max_stock", "unit",
+            ],
+        ),
+        "customers.csv": (
+            "SELECT * FROM customers ORDER BY id",
+            ["id", "name", "email", "points", "total_spent", "visits", "created_at"],
+        ),
+        "sales.csv": (
+            "SELECT * FROM sales ORDER BY date",
+            ["id", "date", "daily_sales", "transactions", "created_at"],
+        ),
+        "orders.csv": (
+            "SELECT * FROM orders ORDER BY id",
+            [
+                "id", "total_amount", "tax", "discount", "customer_id",
+                "payment_method", "status", "created_at",
+            ],
+        ),
+        "order_items.csv": (
+            "SELECT * FROM order_items ORDER BY id",
+            ["id", "order_id", "menu_item_id", "quantity", "price"],
+        ),
+    }
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as backup:
+        for filename, (query, columns) in tables.items():
+            rows = manager.run_query(query)
+            frame = pd.DataFrame(rows, columns=columns)
+            backup.writestr(filename, frame.to_csv(index=False))
+    archive.seek(0)
+    return StreamingResponse(
+        archive,
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=mobwiz_backup.zip"},
+    )
 
 # 9. ROUTE: Get Transactions
 @app.get("/transactions")
@@ -721,46 +799,68 @@ def get_transactions():
 # 10. ROUTE: Void Transaction & Refund
 @app.post("/void-transaction/{order_id}")
 def void_transaction(order_id: int):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
     try:
-        cursor.execute("BEGIN")
-        cursor.execute("SELECT total_amount, customer_id, status, date(created_at) FROM orders WHERE id = ?", (order_id,))
-        order = cursor.fetchone()
-        if not order: raise ValueError("Order not found")
-        total_amount, customer_id, status, order_date = order
+        with manager.connect_db() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT total_amount, customer_id, status, created_at::date
+                    FROM orders WHERE id = %s FOR UPDATE
+                    """,
+                    (order_id,),
+                )
+                order = cursor.fetchone()
+                if not order:
+                    raise ValueError("Order not found")
+                total_amount, customer_id, status, order_date = order
 
-        if status == 'voided': raise ValueError("Order already voided")
-        cursor.execute("UPDATE orders SET status = 'voided' WHERE id = ?", (order_id,))
+                if status == "voided":
+                    raise ValueError("Order already voided")
+                cursor.execute(
+                    "UPDATE orders SET status = 'voided' WHERE id = %s",
+                    (order_id,),
+                )
 
-        # Restore inventory
-        cursor.execute("SELECT menu_item_id, quantity FROM order_items WHERE order_id = ?", (order_id,))
-        for menu_item_id, order_qty in cursor.fetchall():
-            cursor.execute(
-                "UPDATE menu_items SET stock = stock + ? WHERE id = ?",
-                (order_qty, menu_item_id),
-            )
+                cursor.execute(
+                    "SELECT menu_item_id, quantity FROM order_items WHERE order_id = %s",
+                    (order_id,),
+                )
+                for menu_item_id, order_qty in cursor.fetchall():
+                    if menu_item_id is not None:
+                        cursor.execute(
+                            "UPDATE menu_items SET stock = stock + %s WHERE id = %s",
+                            (order_qty, menu_item_id),
+                        )
 
-        # Reverse sales metrics
-        cursor.execute("UPDATE sales SET daily_sales = daily_sales - ?, transactions = transactions - 1 WHERE date = ?", (total_amount, order_date))
+                cursor.execute(
+                    """
+                    UPDATE sales
+                    SET daily_sales = daily_sales - %s,
+                        transactions = transactions - 1
+                    WHERE date = %s
+                    """,
+                    (total_amount, order_date),
+                )
 
-        if customer_id:
-            cursor.execute("UPDATE customers SET total_spent = total_spent - ?, points = points - ? WHERE id = ?", (total_amount, int(total_amount // 10), customer_id))
-
-        conn.commit()
+                if customer_id:
+                    cursor.execute(
+                        """
+                        UPDATE customers
+                        SET total_spent = total_spent - %s, points = points - %s
+                        WHERE id = %s
+                        """,
+                        (total_amount, int(total_amount // 10), customer_id),
+                    )
         return {"status": "success", "message": "Transaction voided and stock restored."}
     except Exception as e:
-        conn.rollback()
         return {"status": "error", "message": str(e)}
-    finally:
-        conn.close()
 
 # 8. ROUTE: Export sales to CSV
 @app.get("/export-sales-csv")
 def export_sales_csv():
-    conn = sqlite3.connect(DB_PATH)
-    df = pd.read_sql_query("SELECT * FROM sales ORDER BY date ASC", conn)
-    conn.close()
+    columns = ["id", "date", "daily_sales", "transactions", "created_at"]
+    rows = manager.run_query("SELECT * FROM sales ORDER BY date ASC")
+    df = pd.DataFrame(rows, columns=columns)
 
     stream = io.StringIO()
     df.to_csv(stream, index=False)

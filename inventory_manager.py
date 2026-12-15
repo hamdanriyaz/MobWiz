@@ -1,16 +1,11 @@
-import sqlite3
-
-import database_setup
-
-DB_PATH = database_setup.DB_PATH
+from database_setup import connect_db
 
 
 def run_query(query, params=()):
-    with sqlite3.connect(DB_PATH) as connection:
-        cursor = connection.cursor()
-        cursor.execute(query, params)
-        connection.commit()
-        return cursor.fetchall()
+    with connect_db() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(query.replace("?", "%s"), params)
+            return cursor.fetchall() if cursor.description else []
 
 
 def list_products():

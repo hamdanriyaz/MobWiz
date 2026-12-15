@@ -1,46 +1,72 @@
 # MobWiz — Mobile Shop POS & Inventory
 
-MobWiz is a lightweight point-of-sale and stock management app for a mobile phone and electronics shop. Its catalog covers smartphones, tablets, wearables, audio, and accessories. Every sellable product has its own SKU and on-hand quantity: selling one phone removes exactly one unit from that product's stock.
+MobWiz is a point-of-sale and stock management app for a mobile phone and electronics shop. Its catalog covers smartphones, tablets, wearables, audio, and accessories. Every sellable product has its own SKU and on-hand quantity: selling one phone removes exactly one unit from stock.
 
-## Project files
+## Architecture
 
 - `index.html` — POS, product inventory, catalog management, transactions, and analytics.
 - `api.py` — FastAPI backend for checkout, product stock, customers, and reports.
-- `database_setup.py` — Creates or migrates the SQLite database and loads the starter product catalog.
-- `seed_database.py` — Restores or refreshes the starter product catalog.
-- `inventory_manager.py` — Shared SQLite query helper and product listing.
-- `mobwiz.db` — SQLite database file. Existing restaurant tables and restaurant sales are cleared during the one-time migration; user accounts are retained.
-- `launch_app.bat` / `launch_app.ps1` — Windows launch scripts.
+- `database_setup.py` — Creates the PostgreSQL schema in Supabase and seeds the starter catalog.
+- `inventory_manager.py` — PostgreSQL query helper.
+- `supabase_auth.py` — Supabase Auth login, token verification, refresh, and account provisioning.
+- `render.yaml` — Render backend Blueprint; product images are stored on its persistent disk.
+- `build-pages.sh` — Cloudflare Pages static frontend build.
 
-## Run
+The backend uses Supabase PostgreSQL for application data and Supabase Auth for accounts and bearer-token authorization. API roles are resolved server-side from the linked manager/cashier records. Row-level security is enabled on application tables without public policies, and the frontend does not receive the Supabase service-role key or database password.
 
-Install the project's Python dependencies in your environment, then initialize the database and start the API:
+## Deploy with Cloudflare Pages, Render, and Supabase
+
+### 1. Configure Supabase
+
+Use the Supabase project with reference `oilsrlgpkjcgrdqrmnmn`. In **Authentication → Providers**, keep Email/password sign-in enabled. The backend creates confirmed manager and cashier Auth users on first startup and creates its application tables and starter inventory in PostgreSQL.
+
+In the Supabase dashboard, copy:
+
+- The project **anon/public key**.
+- The legacy **service_role JWT key** (not the publishable/anon key).
+- The PostgreSQL connection URI from **Project Settings → Database → Connect**. Use SSL. The password placeholder in the URI must be replaced with the database password from your project.
+
+Treat the database URI and service-role key as secrets. Never put them in Git, `config.js`, or Cloudflare's public build variables.
+
+### 2. Create the Cloudflare Pages site
+
+In Cloudflare, choose **Workers & Pages → Create → Pages → Connect to Git** (not Worker). Select `mobwiz07-creator/MobWiz` and branch `main`. Set the root directory to `.`, build command to `bash build-pages.sh`, and output directory to `dist`. Note the Pages origin Cloudflare assigns.
+
+### 3. Deploy the backend on Render
+
+In Render, choose **New → Blueprint**, connect `mobwiz07-creator/MobWiz`, and use `render.yaml`. Set these prompted environment variables:
+
+- `SUPABASE_DB_URL` — the complete PostgreSQL URI from Supabase, including its real password and `sslmode=require`.
+- `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` — the two Supabase keys.
+- `MOBWIZ_MANAGER_EMAIL` and `MOBWIZ_CASHIER_EMAIL` — valid, separate email addresses for the two Supabase Auth accounts.
+- `MOBWIZ_MANAGER_PASSWORD` and `MOBWIZ_CASHIER_PASSWORD` — strong, unique passwords of at least 12 characters.
+- `MOBWIZ_ALLOWED_ORIGINS` — the exact Cloudflare Pages origin, without a trailing slash.
+
+The existing login screen uses the usernames `manager` and `cashier`; each is linked to its configured email in Supabase Auth. The password environment variables are used only when creating the Auth users for the first time. Changing them later does not reset an existing Supabase password; use the app's manager password screen instead.
+
+The Blueprint includes a persistent disk for uploaded product images. Render's Starter service and disk can incur charges; review pricing before deploying. If Render cannot connect to the direct Supabase database hostname, use the **Session pooler** connection URI shown in Supabase's Connect panel.
+
+### 4. Connect and verify
+
+After Render deploys, add `MOBWIZ_API_URL` to Cloudflare Pages **Settings → Variables and Secrets** using the Render service URL (no trailing slash), then redeploy Pages. Check `https://<your-render-service>.onrender.com/health` returns `{"status":"ok"}`. Sign in on the Pages site with username `manager` and the manager password configured in Render.
+
+## Local development
+
+Install dependencies and set the same Supabase environment variables used by the backend before starting it:
 
 ```powershell
 python -m pip install -r requirements.txt
-python database_setup.py
+$env:SUPABASE_URL = "https://oilsrlgpkjcgrdqrmnmn.supabase.co"
+$env:SUPABASE_DB_URL = "postgresql://postgres:<database-password>@db.oilsrlgpkjcgrdqrmnmn.supabase.co:5432/postgres?sslmode=require"
+$env:SUPABASE_ANON_KEY = "<supabase-anon-key>"
+$env:SUPABASE_SERVICE_ROLE_KEY = "<supabase-service-role-key>"
+$env:MOBWIZ_MANAGER_EMAIL = "<manager-email>"
+$env:MOBWIZ_MANAGER_PASSWORD = "<manager-password-at-least-12-characters>"
+$env:MOBWIZ_CASHIER_EMAIL = "<cashier-email>"
+$env:MOBWIZ_CASHIER_PASSWORD = "<cashier-password-at-least-12-characters>"
 python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Use your existing account after upgrading. A fresh database creates `manager` / `manager` and `cashier` / `cashier`.
-
-The backend runs the database migration at startup. If only the old `restaurant.db` exists, it is renamed to `mobwiz.db` and migrated. Existing restaurant recipes and ingredient tables are removed; the product catalog is initialized with mobile-shop stock. Old restaurant orders, sales, and customer/loyalty records are cleared because they do not represent mobile-shop activity. User accounts and their passwords are preserved.
-
-## Inventory and sales
-
-Add products with a unique SKU, brand, model, category, price, on-hand quantity, reorder level, and target quantity. Update stock from the Inventory screen after receiving a shipment. The POS checks available product stock before adding units to an order, and checkout performs an atomic stock check and deduction in SQLite to prevent overselling. Voiding a transaction restores the sold product quantities.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Do not commit real values from the commands above. The app creates its PostgreSQL tables and starter catalog automatically; it does not automatically import transaction or account data from a local SQLite database.
 
 Prices and reports use AED. VAT is set to 5%.
-
-## Deploy with Cloudflare Pages and Render
-
-The frontend is static and can run on Cloudflare Pages. The FastAPI backend needs a Python host and persistent storage for SQLite; `render.yaml` configures a Render web service, a persistent disk, password environment variables, and a generated signing secret. Render's paid Starter service and persistent disk can incur charges; review the price before creating them.
-
-1. **Create the Cloudflare Pages site.** In Cloudflare, go to **Workers & Pages → Create → Pages → Connect to Git**, select `hamdanriyaz/MobWiz`, and deploy branch `main`. Leave the root directory at `.`. Set the build command to `bash build-pages.sh` and output directory to `dist`. The first build can leave `MOBWIZ_API_URL` unset; note the Pages URL Cloudflare assigns.
-2. **Create the backend from the Blueprint.** In Render, choose **New → Blueprint**, connect `hamdanriyaz/MobWiz`, and use the repository's `render.yaml`. When prompted, enter strong, unique passwords of at least 12 characters for `MOBWIZ_MANAGER_PASSWORD` and `MOBWIZ_CASHIER_PASSWORD`. For `MOBWIZ_ALLOWED_ORIGINS`, enter the Pages origin only, e.g. `https://mobwiz.pages.dev` (no trailing slash). Render generates `MOBWIZ_SECRET_KEY` and mounts persistent storage at `/var/data`.
-3. **Connect the frontend to the backend.** Copy the deployed Render service URL (for example, `https://mobwiz-api.onrender.com`). In Cloudflare Pages, open **Settings → Variables and Secrets**, add the build variable `MOBWIZ_API_URL` with that URL (no trailing slash), then redeploy the latest commit.
-4. **Verify and sign in.** Visit `https://<your-render-service>.onrender.com/health`; it should return `{"status":"ok"}`. Open the Pages URL and sign in using the manager password you supplied to Render. The backend creates its starter catalog on first startup and preserves inventory, uploaded images, and account data on its persistent disk.
-
-The backend restricts API access to signed-in users, limits management/reporting routes to managers, and stores passwords as salted PBKDF2 hashes. Tokens expire after 12 hours. If you connect a custom Pages domain, add its exact origin to `MOBWIZ_ALLOWED_ORIGINS` in Render as well; separate multiple origins with commas.
-
-For local development, `config.js` leaves the API URL blank and the frontend automatically uses its current local origin. Do not put credentials or secrets in `config.js` or Cloudflare's public frontend build variables.
