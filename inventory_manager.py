@@ -1,8 +1,8 @@
-import os
 import sqlite3
 
+import database_setup
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mobwiz.db")
+DB_PATH = database_setup.DB_PATH
 
 
 def run_query(query, params=()):

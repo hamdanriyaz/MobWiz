@@ -1,9 +1,13 @@
 import os
 import sqlite3
 
+from auth import hash_password
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "mobwiz.db")
+DATA_DIR = os.path.abspath(os.environ.get("MOBWIZ_DATA_DIR", BASE_DIR))
+os.makedirs(DATA_DIR, exist_ok=True)
+DB_PATH = os.path.join(DATA_DIR, "mobwiz.db")
 LEGACY_DB_PATH = os.path.join(BASE_DIR, "restaurant.db")
 
 if not os.path.exists(DB_PATH) and os.path.exists(LEGACY_DB_PATH):
@@ -56,6 +60,13 @@ def _seed_products(cursor):
             for sku, brand, model, category, price, stock, min_stock, storage, color, unit in PRODUCTS
         ],
     )
+
+
+def _initial_password(environment_key, local_default):
+    password = os.environ.get(environment_key, local_default)
+    if os.environ.get("RENDER") and len(password) < 12:
+        raise RuntimeError("{} must be at least 12 characters".format(environment_key))
+    return password
 
 
 def setup_database():
@@ -201,7 +212,18 @@ def setup_database():
         if cursor.fetchone()[0] == 0:
             cursor.executemany(
                 "INSERT INTO users (username, password, role) VALUES (?, ?, ?)",
-                [("manager", "manager", "manager"), ("cashier", "cashier", "cashier")],
+                [
+                    (
+                        "manager",
+                        hash_password(_initial_password("MOBWIZ_MANAGER_PASSWORD", "manager")),
+                        "manager",
+                    ),
+                    (
+                        "cashier",
+                        hash_password(_initial_password("MOBWIZ_CASHIER_PASSWORD", "cashier")),
+                        "cashier",
+                    ),
+                ],
             )
 
 

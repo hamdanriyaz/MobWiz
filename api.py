@@ -1,6 +1,8 @@
 from fastapi import FastAPI, Body, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from auth import create_access_token, hash_password, verify_access_token, verify_password
 import database_setup
 import inventory_manager as manager
 import pandas as pd
@@ -10,12 +12,16 @@ import sqlite3
 import os
 from pathlib import Path
 
+if os.environ.get("RENDER") and not os.environ.get("MOBWIZ_SECRET_KEY"):
+    raise RuntimeError("Set MOBWIZ_SECRET_KEY in the deployment environment")
+
 app = FastAPI()
 
-# Absolute paths for Database and Image storage directory
+# Persistent files can live on a mounted volume in production.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = database_setup.DB_PATH
-IMAGES_DIR = Path(BASE_DIR) / "images"
+DATA_DIR = Path(os.environ.get("MOBWIZ_DATA_DIR", BASE_DIR)).resolve()
+IMAGES_DIR = DATA_DIR / "images"
 IMAGES_DIR.mkdir(exist_ok=True)
 
 # Static file serving for uploaded images
@@ -26,13 +32,60 @@ app.mount("/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
 def serve_frontend():
     return FileResponse(os.path.join(BASE_DIR, "index.html"))
 
+@app.get("/config.js")
+def serve_frontend_config():
+    return FileResponse(
+        os.path.join(BASE_DIR, "config.js"),
+        media_type="application/javascript",
+    )
+
 # 1. SECURITY: Allows Vue.js to talk to Python
+allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get(
+        "MOBWIZ_ALLOWED_ORIGINS",
+        "http://127.0.0.1:8000,http://localhost:8000",
+    ).split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def authenticate_api_request(request, call_next):
+    path = request.url.path
+    public_paths = {
+        "/", "/config.js", "/health", "/login", "/docs", "/openapi.json", "/redoc"
+    }
+    if request.method == "OPTIONS" or path in public_paths or path.startswith("/images/"):
+        return await call_next(request)
+
+    authorization = request.headers.get("Authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    claims = verify_access_token(token) if scheme.lower() == "bearer" else None
+    if claims is None:
+        return JSONResponse({"detail": "Authentication required"}, status_code=401)
+
+    cashier_paths = {
+        "/get-inventory",
+        "/get-customers",
+        "/add-customer",
+        "/update-customer-sale",
+        "/complete-sale",
+    }
+    if claims["role"] != "manager" and path not in cashier_paths:
+        return JSONResponse({"detail": "Manager access required"}, status_code=403)
+
+    request.state.user = claims
+    return await call_next(request)
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
 
 # 1.5 ROUTE: Login
 @app.post("/login")
@@ -40,9 +93,24 @@ async def login(credentials: dict = Body(...)):
     username = credentials.get("username")
     password = credentials.get("password")
     try:
-        user = manager.run_query("SELECT role FROM users WHERE username = ? AND password = ?", (username, password))
+        user = manager.run_query(
+            "SELECT id, password, role FROM users WHERE username = ?",
+            (username,),
+        )
         if user:
-            return {"status": "success", "role": user[0][0]}
+            user_id, stored_password, role = user[0]
+            is_valid, needs_rehash = verify_password(password or "", stored_password)
+            if is_valid:
+                if needs_rehash:
+                    manager.run_query(
+                        "UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                        (hash_password(password), user_id),
+                    )
+                return {
+                    "status": "success",
+                    "role": role,
+                    "token": create_access_token(username, role),
+                }
         return {"status": "error", "message": "Invalid username or password"}
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -55,15 +123,24 @@ async def change_password(data: dict = Body(...)):
     new_password = data.get("new_password")
 
     try:
+        if target_user not in {"manager", "cashier"}:
+            return {"status": "error", "message": "Select a valid user"}
+        if not isinstance(new_password, str) or len(new_password) < 12:
+            return {"status": "error", "message": "New passwords must be at least 12 characters"}
+
         # Verify manager password
-        manager_auth = manager.run_query("SELECT id FROM users WHERE username = 'manager' AND password = ?", (manager_password,))
-        if not manager_auth:
+        manager_auth = manager.run_query(
+            "SELECT id, password FROM users WHERE username = 'manager'"
+        )
+        if not manager_auth or not verify_password(
+            manager_password or "", manager_auth[0][1]
+        )[0]:
             return {"status": "error", "message": "Invalid manager password"}
 
         # Update target user password
         manager.run_query(
             "UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ?",
-            (new_password, target_user)
+            (hash_password(new_password), target_user)
         )
         return {"status": "success", "message": f"Password updated for {target_user}"}
     except Exception as e:

@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: mobwiz-api
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: mobwiz-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: MOBWIZ_DATA_DIR
+        value: /var/data
+      - key: MOBWIZ_SECRET_KEY
+        generateValue: true
+      - key: MOBWIZ_MANAGER_PASSWORD
+        sync: false
+      - key: MOBWIZ_CASHIER_PASSWORD
+        sync: false
+      - key: MOBWIZ_ALLOWED_ORIGINS
+        sync: false

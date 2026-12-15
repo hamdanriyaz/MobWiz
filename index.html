@@ -7,6 +7,7 @@
 <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="/config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -273,7 +274,7 @@
               <div v-for="item in filteredMenuItems" :key="item.id"
                 class="menu-item" :class="{'out-of-stock': !canOrder(item)}" @click="addToOrder(item)">
                 <div style="display:flex;justify-content:center;align-items:center;margin-bottom:10px;">
-                  <img v-if="item.image_url" :src="item.image_url" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:18px;" />
+                  <img v-if="item.image_url" :src="productImageUrl(item.image_url)" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:18px;" />
                   <div v-else class="menu-emoji">{{item.emoji}}</div>
                 </div>
                 <div class="menu-name">{{item.name}}</div>
@@ -944,6 +945,23 @@
 
 <script>
 const { createApp, ref, computed, onMounted, nextTick } = Vue;
+const configuredApiUrl = (window.MOBWIZ_API_URL || '').trim().replace(/\/+$/, '');
+const localHosts = ['localhost', '127.0.0.1'];
+const API_BASE_URL = configuredApiUrl || (localHosts.includes(window.location.hostname) ? window.location.origin : '');
+const apiUrl = path => `${API_BASE_URL}${path}`;
+const apiFetch = (path, options = {}) => {
+  const headers = new Headers(options.headers || {});
+  const token = localStorage.getItem('mobwiz_token');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  return fetch(apiUrl(path), { ...options, headers }).then(response => {
+    if (response.status === 401 && token) {
+      localStorage.removeItem('mobwiz_token');
+      localStorage.removeItem('mobwiz_userRole');
+      window.dispatchEvent(new Event('mobwiz-auth-expired'));
+    }
+    return response;
+  });
+};
 
 createApp({
   setup() {
@@ -981,8 +999,8 @@ createApp({
     let reportChartInstance = null;
 
     // Login State
-    const isLoggedIn = ref(localStorage.getItem('mobwiz_isLoggedIn') === 'true');
-    const userRole = ref(localStorage.getItem('mobwiz_userRole') || '');
+    const isLoggedIn = ref(Boolean(localStorage.getItem('mobwiz_token')));
+    const userRole = ref(isLoggedIn.value ? localStorage.getItem('mobwiz_userRole') || '' : '');
     const loginUsername = ref('');
     const loginPassword = ref('');
 
@@ -1001,19 +1019,26 @@ createApp({
 
 
     async function handleLogin() {
+      if (!API_BASE_URL) {
+        showToast("Set MOBWIZ_API_URL in Cloudflare Pages and redeploy.");
+        return;
+      }
       try {
-        const response = await fetch('http://127.0.0.1:8000/login', {
+        const response = await fetch(apiUrl('/login'), {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({username: loginUsername.value, password: loginPassword.value})
         });
         const data = await response.json();
-        if (data.status === 'success') {
+        if (data.status === 'success' && data.token) {
           isLoggedIn.value = true;
           userRole.value = data.role;
-          localStorage.setItem('mobwiz_isLoggedIn', 'true');
+          localStorage.setItem('mobwiz_token', data.token);
           localStorage.setItem('mobwiz_userRole', data.role);
           if (userRole.value === 'cashier') tab.value = 'pos';
+          await fetchMenuItems();
+          await fetchCustomers();
+          if (userRole.value === 'manager') await fetchSalesData();
           showToast(`Logged in as ${data.role}`);
         } else {
           showToast(data.message);
@@ -1029,7 +1054,7 @@ createApp({
       loginUsername.value = '';
       loginPassword.value = '';
       tab.value = 'pos';
-      localStorage.removeItem('mobwiz_isLoggedIn');
+      localStorage.removeItem('mobwiz_token');
       localStorage.removeItem('mobwiz_userRole');
     }
 
@@ -1067,7 +1092,7 @@ createApp({
     // Function to get the latest stock from Python
     const fetchInventory = async () => {
       try {
-        const response = await fetch('http://127.0.0.1:8000/get-inventory');
+        const response = await apiFetch('/get-inventory');
         if (!response.ok) throw new Error("Backend offline");
         const data = await response.json();
         inventory.value = data.map(i => ({
@@ -1077,7 +1102,7 @@ createApp({
         menuItems.value = inventory.value;
       } catch (error) {
         console.error("Inventory service is unavailable:", error);
-        showToast("Error: Backend is offline.");
+        showToast(API_BASE_URL ? "Error: Backend is offline." : "Set the backend URL in config.js.");
       }
     };
 
@@ -1094,7 +1119,7 @@ createApp({
     // Function to get customers from Python
     const fetchCustomers = async () => {
       try {
-        const response = await fetch('http://127.0.0.1:8000/get-customers');
+        const response = await apiFetch('/get-customers');
         if (!response.ok) throw new Error("Backend offline");
         const data = await response.json();
         customers.value = data;
@@ -1108,19 +1133,19 @@ createApp({
     const fetchSalesData = async () => {
       try {
         analyticsLoading.value = true;
-        const response = await fetch('http://127.0.0.1:8000/sales/daily');
+        const response = await apiFetch('/sales/daily');
         if (!response.ok) throw new Error("Failed to fetch sales data");
         const data = await response.json();
         salesData.value = data;
 
         // Also fetch monthly data
-        const monthlyResponse = await fetch('http://127.0.0.1:8000/sales/monthly');
+        const monthlyResponse = await apiFetch('/sales/monthly');
         if (monthlyResponse.ok) {
           monthlyData.value = await monthlyResponse.json();
         }
 
         // And predictions
-        const predictResponse = await fetch('http://127.0.0.1:8000/sales/predict');
+        const predictResponse = await apiFetch('/sales/predict');
         if (predictResponse.ok) {
           predictions.value = await predictResponse.json();
         }
@@ -1138,7 +1163,7 @@ createApp({
     // Function to get transactions
     async function fetchTransactions() {
       try {
-        const response = await fetch('http://127.0.0.1:8000/transactions');
+        const response = await apiFetch('/transactions');
         const result = await response.json();
         if (result.status === 'success') transactions.value = result.transactions;
       } catch (e) { showToast("Error fetching transactions"); }
@@ -1155,26 +1180,47 @@ createApp({
       return categoryIcons[category] || (brand === 'Apple' ? '📱' : '📦');
     }
 
+    function productImageUrl(path) {
+      if (!path || /^https?:\/\//i.test(path)) return path;
+      return apiUrl(path.startsWith('/') ? path : `/${path}`);
+    }
+
     // Function to handle the CSV download
+    async function downloadFile(path, filename, successMessage) {
+      try {
+        const response = await apiFetch(path);
+        if (!response.ok) throw new Error("Download failed");
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast(successMessage);
+      } catch (error) {
+        console.error(error);
+        showToast("Download failed. Please sign in again.");
+      }
+    }
+
     function downloadCSV() {
-      window.open('http://127.0.0.1:8000/export-csv', '_blank');
-      showToast("Inventory report generated!");
+      downloadFile('/export-csv', 'mobwiz_inventory.csv', "Inventory report downloaded.");
     }
 
     function downloadSalesCSV() {
-      window.open('http://127.0.0.1:8000/export-sales-csv', '_blank');
-      showToast("Sales report generated!");
+      downloadFile('/export-sales-csv', 'mobwiz_sales.csv', "Sales report downloaded.");
     }
 
     function exportDB() {
-      window.open('http://127.0.0.1:8000/export-db', '_blank');
-      showToast("Database export started");
+      downloadFile('/export-db', 'mobwiz_backup.db', "Database backup downloaded.");
     }
 
     async function voidTransaction(id) {
       if(!confirm(`Are you sure you want to void Bill #${id}? This will refund the amount and restore inventory.`)) return;
       try {
-        const response = await fetch(`http://127.0.0.1:8000/void-transaction/${id}`, { method: 'POST' });
+        const response = await apiFetch(`/void-transaction/${id}`, { method: 'POST' });
         const result = await response.json();
         if (result.status === 'success') {
           showToast("Transaction voided successfully");
@@ -1201,7 +1247,7 @@ createApp({
       };
 
       try {
-        const response = await fetch('http://127.0.0.1:8000/complete-sale', {
+        const response = await apiFetch('/complete-sale', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -1228,7 +1274,7 @@ createApp({
             lastCustomerName.value = selectedCustomer.value.name;
 
             // Update customer in database
-            await fetch('http://127.0.0.1:8000/update-customer-sale', {
+            await apiFetch('/update-customer-sale', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -1360,7 +1406,7 @@ createApp({
           formData.append('image', newItem.value.imageFile);
         }
 
-        const response = await fetch('http://127.0.0.1:8000/add-product', {
+        const response = await apiFetch('/add-product', {
           method: 'POST',
           body: formData
         });
@@ -1400,7 +1446,7 @@ createApp({
     async function deleteProduct(item) {
       if (!confirm(`Remove ${item.name} (${item.sku}) from the catalog?`)) return;
       try {
-        const response = await fetch(`http://127.0.0.1:8000/delete-product/${item.id}`, {
+        const response = await apiFetch(`/delete-product/${item.id}`, {
           method: 'DELETE'
         });
         const result = await response.json();
@@ -1424,7 +1470,7 @@ createApp({
       }
 
       try {
-        const response = await fetch('http://127.0.0.1:8000/add-customer', {
+        const response = await apiFetch('/add-customer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(newCustomer.value)
@@ -1486,7 +1532,7 @@ createApp({
         return;
       }
       try {
-        const response = await fetch(`http://127.0.0.1:8000/edit-product/${editingProduct.value.id}`, {
+        const response = await apiFetch(`/edit-product/${editingProduct.value.id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1728,7 +1774,7 @@ createApp({
 
       try {
         // 1. Fetch AI remarks
-        const response = await fetch(`http://127.0.0.1:8000/report/insights/${type}`);
+        const response = await apiFetch(`/report/insights/${type}`);
         const data = await response.json();
         const remarks = data.remarks || ["Analysis complete. Performance is steady."];
         const breakdown = data.payment_breakdown || { Cash: 0, Card: 0 };
@@ -1839,7 +1885,7 @@ createApp({
     // User Management Functions
     async function fetchUsers() {
       try {
-        const response = await fetch('http://127.0.0.1:8000/get-users');
+        const response = await apiFetch('/get-users');
         const data = await response.json();
         if (Array.isArray(data)) {
           users.value = data;
@@ -1865,13 +1911,13 @@ createApp({
         showToast('Please select a user');
         return;
       }
-      if (!newPassword || newPassword.length < 3) {
-        showToast('Password must be at least 3 characters');
+      if (!newPassword || newPassword.length < 12) {
+        showToast('Password must be at least 12 characters');
         return;
       }
 
       try {
-        const response = await fetch('http://127.0.0.1:8000/change-password', {
+        const response = await apiFetch('/change-password', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
@@ -1896,9 +1942,12 @@ createApp({
     }
 
     onMounted(() => {
-      fetchMenuItems();
-      fetchCustomers(); // Load customers
-      fetchSalesData(); // Load analytics data
+      window.addEventListener('mobwiz-auth-expired', handleLogout);
+      if (isLoggedIn.value) {
+        fetchMenuItems();
+        fetchCustomers();
+        if (userRole.value === 'manager') fetchSalesData();
+      }
       updateTime();
       setInterval(updateTime, 30000);
     });
@@ -1914,7 +1963,7 @@ createApp({
       inventorySearch, filteredInventory,
       addToOrder, increaseQty, decreaseQty, removeFromOrder, completeSale, downloadCSV, downloadSalesCSV,
       canOrder, stockBadgeClass, stockLabel, barClass, initChart,
-      handleImageUpload, deleteProduct,
+      handleImageUpload, deleteProduct, productImageUrl,
       showEditModal, editingProduct, editingStock, editingMinStock, editingMaxStock, openEditProduct, saveEditProduct,
       salesData, monthlyData, predictions, analyticsLoading, fetchSalesData,
       isGeneratingReport, reportData, generateReport,
