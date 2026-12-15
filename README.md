@@ -1,75 +1,59 @@
 # MobWiz — Mobile Shop POS & Inventory
 
-MobWiz is a point-of-sale and stock management app for a mobile phone and electronics shop. Its catalog covers smartphones, tablets, wearables, audio, and accessories. Every sellable product has its own SKU and on-hand quantity: selling one phone removes exactly one unit from stock.
+MobWiz manages a phone and electronics shop: point-of-sale checkout, unit-based stock, product catalog and images, customers and loyalty, transaction history, and sales reports. Checkout, stock deductions, customer totals, and transaction records are committed atomically in Supabase. Sales predictions and the Python/Render backend have been removed.
 
 ## Architecture
 
-- `index.html` — POS, product inventory, catalog management, transactions, and analytics.
-- `api.py` — FastAPI backend for checkout, product stock, customers, and reports.
-- `database_setup.py` — Creates the PostgreSQL schema in Supabase and seeds the starter catalog.
-- `inventory_manager.py` — PostgreSQL query helper.
-- `supabase_auth.py` — Supabase Auth login, token verification, refresh, and account provisioning.
-- `render.yaml` — Render backend Blueprint; product images are stored on its persistent disk.
-- `build-pages.sh` — Cloudflare Pages static frontend build.
+- Cloudflare Pages hosts the static Vue app in `index.html`.
+- Supabase Auth handles email/password sign-in.
+- Supabase Postgres stores products, customers, sales, orders, and account roles.
+- Row-level security restricts data access by the manager/cashier role.
+- A Postgres RPC validates prices and stock and completes each sale atomically.
+- Supabase Storage stores product images.
 
-The backend uses Supabase PostgreSQL for application data and Supabase Auth for accounts and bearer-token authorization. API roles are resolved server-side from the linked manager/cashier records. Row-level security is enabled on application tables without public policies, and the frontend does not receive the Supabase service-role key or database password.
+The browser uses only the Supabase project URL and public anon/publishable key. Never put a database password or service-role key in the Pages settings, JavaScript, or repository.
 
-## Deploy with Cloudflare Pages, Render, and Supabase
+## Supabase setup
 
-### 1. Configure Supabase
+1. In Supabase, open **Authentication → Users** and create a manager and cashier account with email and password. Disable public sign-ups in **Authentication → Settings** if staff accounts should only be created by an administrator.
+2. Open **SQL Editor**, paste and run [`supabase/schema.sql`](./supabase/schema.sql). It creates the tables and access policies, seeds the mobile-shop catalog, creates the product image bucket, and migrates role links from the previous `app_users` table when present.
+3. If this is a new project with no existing MobWiz profiles, copy the user UUIDs from **Authentication → Users** and run a statement like this in SQL Editor, replacing the example UUIDs and emails:
 
-Use the Supabase project with reference `oilsrlgpkjcgrdqrmnmn`. In **Authentication → Providers**, keep Email/password sign-in enabled. The backend creates confirmed manager and cashier Auth users on first startup and creates its application tables and starter inventory in PostgreSQL.
+   ```sql
+   insert into public.profiles (id, email, role) values
+     ('<manager-auth-user-uuid>', 'manager@example.com', 'manager'),
+     ('<cashier-auth-user-uuid>', 'cashier@example.com', 'cashier');
+   ```
 
-In the Supabase dashboard, copy:
+   Existing accounts linked in `app_users` are migrated by the schema script. Do not assign a role to an account unless it should have access to the shop.
 
-- The project **anon/public key**.
-- The legacy **service_role JWT key** (not the publishable/anon key).
-- The **transaction-mode pooler** URI (`:6543`, `pgbouncer=true`) for normal application queries.
-- The **session-mode pooler** URI (`:5432`) for startup schema setup. Replace each password placeholder with your Supabase database password.
+## Cloudflare Pages deployment
 
-Treat the database URI and service-role key as secrets. Never put them in Git, `config.js`, or Cloudflare's public build variables.
+1. Connect the `mobwiz07-creator/MobWiz` repository and deploy the `main` branch as a Pages site.
+2. Set the build command to `bash build-pages.sh` and the output directory to `dist`.
+3. Add these build environment variables under Pages **Settings → Variables and Secrets**:
+   - `MOBWIZ_SUPABASE_URL`: the project URL, for example `https://oilsrlgpkjcgrdqrmnmn.supabase.co`
+   - `MOBWIZ_SUPABASE_ANON_KEY`: the project's public anon/publishable key
+4. Deploy or retry the build. Sign in using the email and password for either configured Supabase Auth account.
 
-### 2. Create the Cloudflare Pages site
+No Render service, server-side API URL, database URI, or service-role key is required. `config.js` is only a blank local-development template; the Pages build writes its configured Supabase values to `dist/config.js`.
 
-In Cloudflare, choose **Workers & Pages → Create → Pages → Connect to Git** (not Worker). Select `mobwiz07-creator/MobWiz` and branch `main`. Set the root directory to `.`, build command to `bash build-pages.sh`, and output directory to `dist`. Note the Pages origin Cloudflare assigns.
+## Local preview
 
-### 3. Deploy the backend on Render
-
-In Render, choose **New → Blueprint**, connect `mobwiz07-creator/MobWiz`, and use `render.yaml`. Set these prompted environment variables:
-
-- `DATABASE_URL` — the transaction-mode pooler URI from Supabase (`:6543`, `pgbouncer=true`).
-- `DIRECT_URL` — the session-mode pooler URI (`:5432`), used for schema setup at startup.
-- `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` — the two Supabase keys.
-- `MOBWIZ_MANAGER_EMAIL` and `MOBWIZ_CASHIER_EMAIL` — valid, separate email addresses for the two Supabase Auth accounts.
-- `MOBWIZ_MANAGER_PASSWORD` and `MOBWIZ_CASHIER_PASSWORD` — strong, unique passwords of at least 12 characters.
-- `MOBWIZ_ALLOWED_ORIGINS` — the exact Cloudflare Pages origin, without a trailing slash.
-
-The existing login screen uses the usernames `manager` and `cashier`; each is linked to its configured email in Supabase Auth. The password environment variables are used only when creating the Auth users for the first time. Changing them later does not reset an existing Supabase password; use the app's manager password screen instead.
-
-The backend forces SSL and disables prepared statements for compatibility with the transaction-mode pooler. The Blueprint includes a persistent disk for uploaded product images. Render's Starter service and disk can incur charges; review pricing before deploying.
-
-### 4. Connect and verify
-
-After Render deploys, add `MOBWIZ_API_URL` to Cloudflare Pages **Settings → Variables and Secrets** using the Render service URL (no trailing slash), then redeploy Pages. Check `https://<your-render-service>.onrender.com/health` returns `{"status":"ok"}`. Sign in on the Pages site with username `manager` and the manager password configured in Render.
-
-## Local development
-
-Install dependencies and set the same Supabase environment variables used by the backend before starting it:
+Set the same two public configuration values before running the build:
 
 ```powershell
-python -m pip install -r requirements.txt
-$env:SUPABASE_URL = "https://oilsrlgpkjcgrdqrmnmn.supabase.co"
-$env:DATABASE_URL = "postgresql://postgres.oilsrlgpkjcgrdqrmnmn:<database-password>@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true"
-$env:DIRECT_URL = "postgresql://postgres.oilsrlgpkjcgrdqrmnmn:<database-password>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
-$env:SUPABASE_ANON_KEY = "<supabase-anon-key>"
-$env:SUPABASE_SERVICE_ROLE_KEY = "<supabase-service-role-key>"
-$env:MOBWIZ_MANAGER_EMAIL = "<manager-email>"
-$env:MOBWIZ_MANAGER_PASSWORD = "<manager-password-at-least-12-characters>"
-$env:MOBWIZ_CASHIER_EMAIL = "<cashier-email>"
-$env:MOBWIZ_CASHIER_PASSWORD = "<cashier-password-at-least-12-characters>"
-python -m uvicorn api:app --reload --host 127.0.0.1 --port 8000
+$env:MOBWIZ_SUPABASE_URL = "https://<project-ref>.supabase.co"
+$env:MOBWIZ_SUPABASE_ANON_KEY = "<public-anon-or-publishable-key>"
+bash build-pages.sh
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Do not commit real values from the commands above. The app creates its PostgreSQL tables and starter catalog automatically; it does not automatically import transaction or account data from a local SQLite database.
+Serve the `dist` folder with any static file server. Do not open `index.html` directly as a `file://` URL because Supabase Auth requires a web origin.
 
-Prices and reports use AED. VAT is set to 5%.
+## Data and account notes
+
+- Running the schema preserves existing Supabase products and sales; it adds missing sample mobile-shop items without duplicating matching SKUs. Review and remove any obsolete restaurant products in the product catalog after confirming they have no transaction history.
+- Historical data from a local SQLite file or an external Render disk is not automatically imported. Product images need to be uploaded again if they existed only on a previous server disk.
+- Managers can create and edit products, manage stock, view transactions and analytics, and view account roles. Password creation and resets are performed in Supabase Authentication; the browser is intentionally not given permission to administer other users' credentials.
+- Product deletion is blocked when transaction history references it. Set its stock to zero instead.
+- Prices and receipts use AED; checkout applies 5% VAT and the existing 10% loyalty discount at 50 points.

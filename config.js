@@ -1,1 +1,2 @@
-window.MOBWIZ_API_URL = "";
+window.MOBWIZ_SUPABASE_URL = "";
+window.MOBWIZ_SUPABASE_ANON_KEY = "";

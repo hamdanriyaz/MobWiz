@@ -7,6 +7,7 @@
 <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -180,8 +181,8 @@
     <div class="card" style="width:100%;max-width:400px;padding:40px;text-align:center;">
       <div class="brand-icon" style="width:64px;height:64px;font-size:24px;margin:0 auto 20px;">M</div>
       <h2 style="font-family:'Sora',sans-serif;margin-bottom:8px;">MobWiz</h2>
-      <p style="color:var(--text3);font-size:13px;margin-bottom:32px;">Enter your credentials to continue</p>
-      <input v-model="loginUsername" type="text" placeholder="Username" class="search-input" style="margin-bottom:12px;text-align:center;">
+      <p style="color:var(--text3);font-size:13px;margin-bottom:32px;">Sign in with your MobWiz account</p>
+      <input v-model="loginEmail" type="email" placeholder="Email address" class="search-input" style="margin-bottom:12px;text-align:center;">
       <input v-model="loginPassword" type="password" placeholder="Password" class="search-input" style="margin-bottom:24px;text-align:center;" @keyup.enter="handleLogin">
       <button type="button" @click="handleLogin" class="complete-btn" style="margin:0;width:100%;">Log In</button>
     </div>
@@ -225,16 +226,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
         Loyalty
       </div>
-      <div v-if="userRole === 'manager'" class="nav-label">Settings</div>
       <div v-if="userRole === 'manager'" class="nav-item" :class="{active: tab==='users'}" @click="tab='users'; fetchUsers()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        User Managemen
+        User Management
       </div>
     </nav>
     <div class="sidebar-footer">
       <span class="status-dot"></span>System operational
       <div style="margin-top:4px;">Today: <strong>AED {{todaySales.toFixed(2)}}</strong></div>
-      <button type="button" v-if="userRole === 'manager'" @click="exportDB" class="btn-sm" style="margin-top:12px;width:100%;border-color:var(--blue);color:var(--blue);">📥 Backup Database</button>
       <button type="button" @click="handleLogout" class="btn-sm" style="margin-top:12px;width:100%;border-color:var(--red);color:var(--red);">Log Out</button>
     </div>
   </aside>
@@ -246,7 +245,7 @@
         <span v-if="tab==='inventory'">Inventory Management</span>
         <span v-if="tab==='transactions'">Transaction History</span>
         <span v-if="tab==='menu'">Product Catalog</span>
-        <span v-if="tab==='analytics'">Analytics & Forecasting</span>
+        <span v-if="tab==='analytics'">Sales Analytics</span>
         <span v-if="tab==='loyalty'">Customer Loyalty Program</span>
         <span v-if="tab==='users'">User Management</span>
       </div>
@@ -375,9 +374,9 @@
               </div>
             </div>
 
-            <button type="button" class="complete-btn" :disabled="!order.length" @click="completeSale">
+            <button type="button" class="complete-btn" :disabled="!order.length || isCompletingSale" @click="completeSale">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-              Complete Sale
+              {{isCompletingSale ? 'Processing...' : 'Complete Sale'}}
             </button>
           </div>
         </div>
@@ -583,8 +582,8 @@
         <div class="stats-row">
           <div class="stat-card">
             <div class="stat-label">Today's Revenue</div>
-            <div class="stat-val">AED {{salesData.length > 0 ? salesData[salesData.length-1].sales.toFixed(0) : '0'}}</div>
-            <div class="stat-sub">{{salesData.length > 1 ? ((salesData[salesData.length-1].sales - salesData[salesData.length-2].sales) / salesData[salesData.length-2].sales * 100).toFixed(0) : '+0'}}% vs yesterday</div>
+            <div class="stat-val">AED {{todaySales.toFixed(0)}}</div>
+            <div class="stat-sub">Recorded sales today</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Avg Order Value</div>
@@ -592,20 +591,20 @@
             <div class="stat-sub">Per transaction</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Predicted Tomorrow</div>
-            <div class="stat-val">AED {{predictions && predictions.predictions && predictions.predictions.length > 0 ? predictions.predictions[0].predicted_sales.toFixed(0) : '0'}}</div>
-            <div class="stat-sub">{{predictions && predictions.insights ? 'Growth: ' + predictions.insights.growth_rate_percent + '%' : 'ML forecast'}}</div>
+            <div class="stat-label">Revenue (365 Days)</div>
+            <div class="stat-val">AED {{salesData.reduce((sum, day) => sum + day.sales, 0).toFixed(0)}}</div>
+            <div class="stat-sub">Recorded daily sales</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">30-Day Forecast</div>
-            <div class="stat-val">AED {{predictions && predictions.insights ? (predictions.insights.predicted_monthly_sales).toFixed(0) : '0'}}</div>
-            <div class="stat-sub">Avg: AED {{predictions && predictions.insights ? (predictions.insights.predicted_avg_daily).toFixed(0) : '0'}}/day</div>
+            <div class="stat-label">Transactions (365 Days)</div>
+            <div class="stat-val">{{salesData.reduce((sum, day) => sum + day.transactions, 0)}}</div>
+            <div class="stat-sub">Recorded sales</div>
           </div>
         </div>
 
         <div class="card" style="margin-bottom:20px;">
           <div class="card-header">
-            <span class="card-title">Actual vs Predicted Sales — Last 90 Days & 30-Day Forecast</span>
+            <span class="card-title">Daily Revenue</span>
             <div style="display:flex; gap: 8px;">
               <button type="button" class="btn-sm" style="border-color: var(--blue); color: var(--blue);" @click="generateReport('daily')" :disabled="isGeneratingReport">
                 <span v-if="!isGeneratingReport">📸 Share Daily</span>
@@ -624,18 +623,12 @@
         </div>
 
         <div class="card">
-          <div class="card-header"><span class="card-title">Predictive Insights & Analytics Graphs</span></div>
+          <div class="card-header"><span class="card-title">Sales & Shop Insights</span></div>
           <div style="padding:20px;display:flex;flex-direction:column;gap:16px;">
             <div class="insight-card" style="border-left:3px solid var(--blue);">
               <div class="insight-title">Daily Sales Trend (Last 30 Days)</div>
               <div style="height:250px;position:relative;">
                 <canvas id="chart-daily"></canvas>
-              </div>
-            </div>
-            <div class="insight-card" style="border-left:3px solid var(--green);">
-              <div class="insight-title">30-Day Predictions</div>
-              <div style="height:250px;position:relative;">
-                <canvas id="chart-forecast"></canvas>
               </div>
             </div>
             <div class="insight-card" style="border-left:3px solid var(--red);">
@@ -688,7 +681,7 @@
           </div>
           <div class="stat-card">
             <div class="stat-label">Avg Lifetime Value</div>
-            <div class="stat-val">AED {{(customers.reduce((a,c)=>a+c.totalSpent,0)/customers.length).toFixed(0)}}</div>
+            <div class="stat-val">AED {{(customers.reduce((a,c)=>a+c.totalSpent,0)/Math.max(1, customers.length)).toFixed(0)}}</div>
             <div class="stat-sub">Per member</div>
           </div>
         </div>
@@ -744,64 +737,37 @@
 
       <!-- USER MANAGEMENT -->
       <div v-if="tab==='users' && userRole === 'manager'">
-        <div class="card" style="margin-bottom:20px;">
-          <div class="card-header">
-            <span class="card-title">👥 User Management</span>
-            <span class="badge badge-blue">Manager Access</span>
-          </div>
-          <div style="padding:20px;">
-            <div style="background:var(--bg2);border-radius:8px;padding:20px;margin-bottom:20px;">
-              <h3 style="margin-top:0;font-size:14px;color:var(--text2);">⚙️ Change User Password</h3>
-              <div style="display:grid;gap:12px;margin-top:12px;">
-                <div>
-                  <label style="display:block;font-size:12px;color:var(--text2);margin-bottom:6px;">Manager Password (for verification)</label>
-                  <input v-model="changePassForm.managerPassword" type="password" placeholder="Enter manager password" class="form-input" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;"/>
-                </div>
-                <div>
-                  <label style="display:block;font-size:12px;color:var(--text2);margin-bottom:6px;">Select User to Update</label>
-                  <select v-model="changePassForm.targetUser" class="form-input" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;">
-                    <option value="">-- Select User --</option>
-                    <option value="manager">Manager</option>
-                    <option value="cashier">Cashier</option>
-                  </select>
-                </div>
-                <div>
-                  <label style="display:block;font-size:12px;color:var(--text2);margin-bottom:6px;">New Password</label>
-                  <input v-model="changePassForm.newPassword" type="password" placeholder="Enter new password" class="form-input" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;"/>
-                </div>
-                <button type="button" @click="updateUserPassword" style="padding:10px;background:var(--blue);color:white;border:none;border-radius:6px;cursor:pointer;font-weight:600;">🔒 Update Password</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <div class="card">
           <div class="card-header">
-            <span class="card-title">Registered Users</span>
+            <span class="card-title">MobWiz Accounts</span>
             <span class="badge badge-purple">{{users.length}} users</span>
+          </div>
+          <div style="padding:16px 20px;color:var(--text2);font-size:13px;">
+            Create accounts and reset passwords in Supabase Authentication. Assign each account a manager or cashier role in its profile.
           </div>
           <div style="padding:0 0 16px;overflow-x:auto;">
             <table class="cust-table" style="width:100%;">
               <thead>
                 <tr>
-                  <th style="padding-left:20px;">Username</th>
+                  <th style="padding-left:20px;">Email</th>
                   <th>Role</th>
-                  <th>Last Updated</th>
+                  <th>Created</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="u in users" :key="u.id">
                   <td style="padding-left:20px;">
                     <div style="display:flex;align-items:center;gap:10px;">
-                      <div class="cust-avatar" style="width:32px;height:32px;font-size:12px;">{{u.username[0].toUpperCase()}}</div>
-                      <span style="font-weight:600;">{{u.username}}</span>
+                      <div class="cust-avatar" style="width:32px;height:32px;font-size:12px;">{{u.email[0].toUpperCase()}}</div>
+                      <span style="font-weight:600;">{{u.email}}</span>
                     </div>
                   </td>
                   <td>
                     <span class="badge" :class="u.role==='manager'?'badge-purple':'badge-blue'">{{u.role}}</span>
                   </td>
-                  <td style="color:var(--text2);font-size:12px;">{{new Date(u.updated_at).toLocaleDateString()}}</td>
+                  <td style="color:var(--text2);font-size:12px;">{{new Date(u.created_at).toLocaleDateString()}}</td>
                 </tr>
+                <tr v-if="users.length === 0"><td colspan="3" style="text-align:center;padding:20px;color:var(--text3);">No account profiles found.</td></tr>
               </tbody>
             </table>
           </div>
@@ -900,7 +866,7 @@
       </div>
     </div>
 
-    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 20px; margin-bottom: 30px;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 30px;">
        <div style="background: #f9fafb; padding: 20px; border-radius: 12px; border: 1px solid #e8eaed;">
           <div style="font-size: 14px; color: #6b7280; margin-bottom: 4px; text-transform: uppercase; font-weight: bold;">Transactions</div>
           <div style="font-size: 24px; font-weight: bold;">{{reportData.transactions}}</div>
@@ -909,13 +875,9 @@
           <div style="font-size: 14px; color: #6b7280; margin-bottom: 4px; text-transform: uppercase; font-weight: bold;">Avg Order</div>
           <div style="font-size: 24px; font-weight: bold;">AED {{reportData.avgOrder}}</div>
        </div>
-       <div style="background: #f0fdf4; padding: 20px; border-radius: 12px; border: 1px solid #bbf7d0;">
-          <div style="font-size: 14px; color: #166534; margin-bottom: 4px; text-transform: uppercase; font-weight: bold;">Cash Sales</div>
-          <div style="font-size: 24px; font-weight: bold; color: #15803d;">AED {{reportData.cashTotal}}</div>
-       </div>
        <div style="background: #eff6ff; padding: 20px; border-radius: 12px; border: 1px solid #bfdbfe;">
-          <div style="font-size: 14px; color: #1e40af; margin-bottom: 4px; text-transform: uppercase; font-weight: bold;">Card Sales</div>
-          <div style="font-size: 24px; font-weight: bold; color: #1d4ed8;">AED {{reportData.cardTotal}}</div>
+          <div style="font-size: 14px; color: #1e40af; margin-bottom: 4px; text-transform: uppercase; font-weight: bold;">Low Stock Items</div>
+          <div style="font-size: 24px; font-weight: bold; color: #1d4ed8;">{{reportData.lowStock}}</div>
        </div>
     </div>
 
@@ -928,7 +890,7 @@
 
     <div style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 24px; border-radius: 16px;">
       <h2 style="font-family: 'Sora', sans-serif; font-size: 18px; color: #1e3a8a; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-        <span>✨</span> AI Insights & Remarks
+        Sales Highlights
       </h2>
       <ul style="margin-left: 20px; color: #1e40af; font-size: 15px; line-height: 1.6;">
         <li v-for="(remark, i) in reportData.remarks" :key="i" style="margin-bottom: 8px;">{{remark}}</li>
@@ -945,47 +907,11 @@
 
 <script>
 const { createApp, ref, computed, onMounted, nextTick } = Vue;
-const configuredApiUrl = (window.MOBWIZ_API_URL || '').trim().replace(/\/+$/, '');
-const localHosts = ['localhost', '127.0.0.1'];
-const API_BASE_URL = configuredApiUrl || (localHosts.includes(window.location.hostname) ? window.location.origin : '');
-const apiUrl = path => `${API_BASE_URL}${path}`;
-const apiFetch = async (path, options = {}) => {
-  const headers = new Headers(options.headers || {});
-  let token = localStorage.getItem('mobwiz_token');
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-  let response = await fetch(apiUrl(path), { ...options, headers });
-  if (response.status === 401 && token) {
-    const refreshToken = localStorage.getItem('mobwiz_refresh_token');
-    if (refreshToken) {
-      try {
-        const refreshResponse = await fetch(apiUrl('/auth/refresh'), {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({refresh_token: refreshToken})
-        });
-        if (refreshResponse.ok) {
-          const session = await refreshResponse.json();
-          token = session.token;
-          localStorage.setItem('mobwiz_token', token);
-          if (session.refresh_token) {
-            localStorage.setItem('mobwiz_refresh_token', session.refresh_token);
-          }
-          headers.set('Authorization', `Bearer ${token}`);
-          response = await fetch(apiUrl(path), { ...options, headers });
-        }
-      } catch (error) {
-        console.error('Session refresh failed:', error);
-      }
-    }
-    if (response.status === 401) {
-      localStorage.removeItem('mobwiz_token');
-      localStorage.removeItem('mobwiz_refresh_token');
-      localStorage.removeItem('mobwiz_userRole');
-      window.dispatchEvent(new Event('mobwiz-auth-expired'));
-    }
-  }
-  return response;
-};
+const supabaseUrl = (window.MOBWIZ_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const supabaseAnonKey = (window.MOBWIZ_SUPABASE_ANON_KEY || '').trim();
+const supabaseClient = supabaseUrl && supabaseAnonKey && window.supabase
+  ? window.supabase.createClient(supabaseUrl, supabaseAnonKey)
+  : null;
 
 createApp({
   setup() {
@@ -998,6 +924,7 @@ createApp({
     const toast = ref('');
     const showReceipt = ref(false);
     const completedSales = ref(0);
+    const isCompletingSale = ref(false);
     const todaySales = ref(0);
     const lastOrder = ref([]);
     const lastDiscount = ref(0);
@@ -1007,25 +934,23 @@ createApp({
     const lastOrderId = ref(0);
     const lastPaymentMethod = ref('');
     const currentTime = ref('');
-    const salesHistory = ref({});
     let chartInstance = null;
     let miniChartInstances = {};
 
     // Analytics data
     const salesData = ref([]);
     const monthlyData = ref([]);
-    const predictions = ref({});
     const analyticsLoading = ref(false);
 
     // Report Generation
     const isGeneratingReport = ref(false);
-    const reportData = ref({ title: '', date: '', totalSales: '0', transactions: '0', avgOrder: '0', cashTotal: '0', cardTotal: '0', remarks: [] });
+    const reportData = ref({ title: '', date: '', totalSales: '0', transactions: '0', avgOrder: '0', lowStock: 0, remarks: [] });
     let reportChartInstance = null;
 
     // Login State
-    const isLoggedIn = ref(Boolean(localStorage.getItem('mobwiz_token')));
-    const userRole = ref(isLoggedIn.value ? localStorage.getItem('mobwiz_userRole') || '' : '');
-    const loginUsername = ref('');
+    const isLoggedIn = ref(false);
+    const userRole = ref('');
+    const loginEmail = ref('');
     const loginPassword = ref('');
 
     // Transaction Managemen
@@ -1033,57 +958,64 @@ createApp({
     const transactions = ref([]);
     const selectedTransaction = ref(null);
 
-    // User Managemen
+    // User Management
     const users = ref([]);
-    const changePassForm = ref({
-      managerPassword: '',
-      targetUser: '',
-      newPassword: ''
-    });
 
+    async function applySession(session) {
+      if (!session || !supabaseClient) {
+        isLoggedIn.value = false;
+        userRole.value = '';
+        return;
+      }
+      const { data: profile, error } = await supabaseClient
+        .from('profiles')
+        .select('role')
+        .eq('id', session.user.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!profile || !['manager', 'cashier'].includes(profile.role)) {
+        await supabaseClient.auth.signOut();
+        throw new Error('This account has no MobWiz role. Ask a manager to configure its profile.');
+      }
+      userRole.value = profile.role;
+      isLoggedIn.value = true;
+      if (profile.role === 'cashier') tab.value = 'pos';
+      await Promise.all([fetchMenuItems(), fetchCustomers()]);
+      if (profile.role === 'manager') await fetchSalesData();
+    }
 
     async function handleLogin() {
-      if (!API_BASE_URL) {
-        showToast("Set MOBWIZ_API_URL in Cloudflare Pages and redeploy.");
+      if (!supabaseClient) {
+        showToast('Set the Supabase project URL and anon key in Cloudflare Pages, then redeploy.');
         return;
       }
       try {
-        const response = await fetch(apiUrl('/login'), {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({username: loginUsername.value, password: loginPassword.value})
+        const { data, error } = await supabaseClient.auth.signInWithPassword({
+          email: loginEmail.value.trim(),
+          password: loginPassword.value
         });
-        const data = await response.json();
-        if (data.status === 'success' && data.token) {
-          isLoggedIn.value = true;
-          userRole.value = data.role;
-          localStorage.setItem('mobwiz_token', data.token);
-          if (data.refresh_token) {
-            localStorage.setItem('mobwiz_refresh_token', data.refresh_token);
-          }
-          localStorage.setItem('mobwiz_userRole', data.role);
-          if (userRole.value === 'cashier') tab.value = 'pos';
-          await fetchMenuItems();
-          await fetchCustomers();
-          if (userRole.value === 'manager') await fetchSalesData();
-          showToast(`Logged in as ${data.role}`);
-        } else {
-          showToast(data.message);
-        }
-      } catch (e) {
-        showToast("Login failed. Check backend.");
+        if (error) throw error;
+        await applySession(data.session);
+        showToast(`Logged in as ${userRole.value}`);
+      } catch (error) {
+        console.error('Login failed:', error);
+        showToast(error.message || 'Login failed.');
       }
     }
 
-    function handleLogout() {
+    async function handleLogout() {
+      if (supabaseClient) {
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) {
+          console.error('Sign out failed:', error);
+          showToast(`Could not sign out cleanly: ${error.message}`);
+        }
+      }
       isLoggedIn.value = false;
       userRole.value = '';
-      loginUsername.value = '';
+      loginEmail.value = '';
       loginPassword.value = '';
       tab.value = 'pos';
-      localStorage.removeItem('mobwiz_token');
-      localStorage.removeItem('mobwiz_refresh_token');
-      localStorage.removeItem('mobwiz_userRole');
     }
 
     // Product catalog managemen
@@ -1115,86 +1047,114 @@ createApp({
     // Start with an empty inventory; we will fill this from the Backend
     const inventory = ref([]);
 
-    // --- BACKEND CONNECTIONS ---
-
-    // Function to get the latest stock from Python
+    // --- SUPABASE DATA ---
     const fetchInventory = async () => {
+      if (!supabaseClient) return;
       try {
-        const response = await apiFetch('/get-inventory');
-        if (!response.ok) throw new Error("Backend offline");
-        const data = await response.json();
+        const { data, error } = await supabaseClient
+          .from('menu_items')
+          .select('*')
+          .order('name');
+        if (error) throw error;
         inventory.value = data.map(i => ({
           ...i,
+          price: Number(i.price),
+          stock: Number(i.stock),
+          min_stock: Number(i.min_stock),
+          max_stock: Number(i.max_stock),
           emoji: getProductEmoji(i.category, i.brand)
         }));
         menuItems.value = inventory.value;
       } catch (error) {
-        console.error("Inventory service is unavailable:", error);
-        showToast(API_BASE_URL ? "Error: Backend is offline." : "Set the backend URL in config.js.");
+        console.error('Inventory query failed:', error);
+        showToast(`Could not load inventory: ${error.message}`);
       }
     };
 
-    // Product catalog and inventory share one data source.
     const fetchMenuItems = async () => {
-      try {
-        await fetchInventory();
-      } catch (error) {
-        console.error("Error fetching products:", error);
-        showToast("Error loading products.");
-      }
+      await fetchInventory();
     };
 
-    // Function to get customers from Python
     const fetchCustomers = async () => {
+      if (!supabaseClient) return;
       try {
-        const response = await apiFetch('/get-customers');
-        if (!response.ok) throw new Error("Backend offline");
-        const data = await response.json();
-        customers.value = data;
+        const { data, error } = await supabaseClient
+          .from('customers')
+          .select('*')
+          .order('name');
+        if (error) throw error;
+        customers.value = data.map(customer => ({
+          ...customer,
+          points: Number(customer.points),
+          totalSpent: Number(customer.total_spent),
+          visits: Number(customer.visits)
+        }));
       } catch (error) {
-        console.error("Error fetching customers:", error);
-        showToast("Error loading customers.");
+        console.error('Customer query failed:', error);
+        showToast(`Could not load customers: ${error.message}`);
       }
     };
 
-    // Function to get sales data for analytics
     const fetchSalesData = async () => {
+      if (!supabaseClient) return;
       try {
         analyticsLoading.value = true;
-        const response = await apiFetch('/sales/daily');
-        if (!response.ok) throw new Error("Failed to fetch sales data");
-        const data = await response.json();
-        salesData.value = data;
-
-        // Also fetch monthly data
-        const monthlyResponse = await apiFetch('/sales/monthly');
-        if (monthlyResponse.ok) {
-          monthlyData.value = await monthlyResponse.json();
-        }
-
-        // And predictions
-        const predictResponse = await apiFetch('/sales/predict');
-        if (predictResponse.ok) {
-          predictions.value = await predictResponse.json();
-        }
-
-        // Rebuild analytics chart after predictions are loaded
+        const { data, error } = await supabaseClient
+          .from('sales')
+          .select('date,daily_sales,transactions')
+          .order('date', { ascending: true })
+          .limit(365);
+        if (error) throw error;
+        salesData.value = data.map(row => ({
+          date: row.date,
+          sales: Number(row.daily_sales),
+          transactions: Number(row.transactions)
+        }));
+        const months = new Map();
+        salesData.value.forEach(day => {
+          const month = day.date.slice(0, 7);
+          const bucket = months.get(month) || { month, total_sales: 0, transactions: 0 };
+          bucket.total_sales += day.sales;
+          bucket.transactions += day.transactions;
+          months.set(month, bucket);
+        });
+        monthlyData.value = [...months.values()].sort((a, b) => b.month.localeCompare(a.month));
+        const today = new Date().toISOString().slice(0, 10);
+        todaySales.value = salesData.value.find(day => day.date === today)?.sales || 0;
         initChart();
       } catch (error) {
-        console.error("Error fetching sales data:", error);
-        showToast("Error loading analytics data.");
+        console.error('Sales query failed:', error);
+        showToast(`Could not load sales analytics: ${error.message}`);
       } finally {
         analyticsLoading.value = false;
       }
     };
 
-    // Function to get transactions
     async function fetchTransactions() {
+      if (!supabaseClient) return;
       try {
-        const response = await apiFetch('/transactions');
-        const result = await response.json();
-        if (result.status === 'success') transactions.value = result.transactions;
-      } catch (e) { showToast("Error fetching transactions"); }
+        const { data, error } = await supabaseClient
+          .from('orders')
+          .select('*,customers(name),order_items(quantity,price,menu_item_id,menu_items(name))')
+          .order('created_at', { ascending: false })
+          .limit(500);
+        if (error) throw error;
+        transactions.value = data.map(orderRow => ({
+          ...orderRow,
+          total: Number(orderRow.total_amount),
+          tax: Number(orderRow.tax),
+          discount: Number(orderRow.discount),
+          customer_name: orderRow.customers?.name || 'Walk-in',
+          items: (orderRow.order_items || []).map(item => ({
+            name: item.menu_items?.name || 'Removed product',
+            qty: Number(item.quantity),
+            price: Number(item.price)
+          }))
+        }));
+      } catch (error) {
+        console.error('Transaction query failed:', error);
+        showToast(`Could not load transactions: ${error.message}`);
+      }
     }
 
     function getProductEmoji(category, brand) {
@@ -1209,124 +1169,84 @@ createApp({
     }
 
     function productImageUrl(path) {
-      if (!path || /^https?:\/\//i.test(path)) return path;
-      return apiUrl(path.startsWith('/') ? path : `/${path}`);
-    }
-
-    // Function to handle the CSV download
-    async function downloadFile(path, filename, successMessage) {
-      try {
-        const response = await apiFetch(path);
-        if (!response.ok) throw new Error("Download failed");
-        const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-        showToast(successMessage);
-      } catch (error) {
-        console.error(error);
-        showToast("Download failed. Please sign in again.");
-      }
+      return path || '';
     }
 
     function downloadCSV() {
-      downloadFile('/export-csv', 'mobwiz_inventory.csv', "Inventory report downloaded.");
+      const rows = [
+        ['SKU', 'Name', 'Brand', 'Model', 'Category', 'Price AED', 'Stock', 'Reorder Level', 'Target Stock', 'Storage', 'Color'],
+        ...inventory.value.map(item => [
+          item.sku, item.name, item.brand, item.model, item.category, item.price,
+          item.stock, item.min_stock, item.max_stock, item.storage, item.color
+        ])
+      ];
+      downloadBlob(new Blob([rows.map(row => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'mobwiz_inventory.csv');
+      showToast('Inventory report downloaded.');
     }
 
     function downloadSalesCSV() {
-      downloadFile('/export-sales-csv', 'mobwiz_sales.csv', "Sales report downloaded.");
-    }
-
-    function exportDB() {
-      downloadFile('/export-db', 'mobwiz_backup.zip', "Database backup downloaded.");
+      const rows = [
+        ['Date', 'Revenue AED', 'Transactions'],
+        ...salesData.value.map(day => [day.date, day.sales, day.transactions])
+      ];
+      downloadBlob(new Blob([rows.map(row => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'mobwiz_sales.csv');
+      showToast('Sales report downloaded.');
     }
 
     async function voidTransaction(id) {
       if(!confirm(`Are you sure you want to void Bill #${id}? This will refund the amount and restore inventory.`)) return;
       try {
-        const response = await apiFetch(`/void-transaction/${id}`, { method: 'POST' });
-        const result = await response.json();
-        if (result.status === 'success') {
-          showToast("Transaction voided successfully");
-          await fetchTransactions();
-          await fetchInventory();
-          await fetchSalesData();
-        } else { showToast("Error: " + result.message); }
-      } catch(e) { showToast("Error voiding transaction"); }
+        const { error } = await supabaseClient.rpc('void_transaction', { p_order_id: id });
+        if (error) throw error;
+        showToast('Transaction voided and stock restored.');
+        await Promise.all([fetchTransactions(), fetchInventory(), fetchSalesData(), fetchCustomers()]);
+      } catch (error) {
+        console.error('Void transaction failed:', error);
+        showToast(`Could not void transaction: ${error.message}`);
+      }
     }
     function viewTransaction(t) { selectedTransaction.value = t; }
 
-    // Function to process the sale through Python
     async function completeSale() {
-      if (order.value.length === 0) return;
-
-      const payload = {
-        items: order.value.map(row => ({ item_id: row.item.id, qty: row.qty, price: row.item.price })),
-        subtotal: subtotal.value,
-        discount: loyaltyDiscount.value,
-        tax: tax.value,
-        total: total.value,
-        customer_id: selectedCustomerId.value || null,
-        payment_method: paymentMethod.value
-      };
-
+      if (order.value.length === 0 || isCompletingSale.value) return;
+      isCompletingSale.value = true;
       try {
-        const response = await apiFetch('/complete-sale', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+        const { data: result, error } = await supabaseClient.rpc('complete_sale', {
+          p_items: order.value.map(row => ({ item_id: row.item.id, qty: row.qty })),
+          p_customer_id: selectedCustomerId.value || null,
+          p_payment_method: paymentMethod.value
         });
-
-        const result = await response.json();
-
-        if (result.status === 'success') {
-          // IMPORTANT: Refresh stock from DB after sale
-          await fetchInventory();
-
-          lastOrder.value = [...order.value];
-          lastDiscount.value = loyaltyDiscount.value;
-          lastTax.value = tax.value;
-          lastTotal.value = total.value;
-          lastOrderId.value = result.order_id || 0;
-          lastPaymentMethod.value = paymentMethod.value;
-
-          // Clear the previous customer's name so it doesn't show on walk-in receipts
-          lastCustomerName.value = '';
-
-          // Update customer if selected
-          if (selectedCustomer.value) {
-            lastCustomerName.value = selectedCustomer.value.name;
-
-            // Update customer in database
-            await apiFetch('/update-customer-sale', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                customer_id: selectedCustomer.value.id,
-                total_spent: total.value
-              })
-            });
-
-            // Refresh customers to get updated data
-            await fetchCustomers();
-          }
-
-          showReceipt.value = true;
-          todaySales.value += total.value;
-          completedSales.value++;
-          order.value = [];
-          selectedCustomerId.value = '';
-          showToast("Sale Recorded & Stock Deducted!");
-        } else {
-          showToast("Error: " + result.message);
-        }
+        if (error) throw error;
+        lastOrder.value = result.items.map(line => {
+          const product = menuItems.value.find(item => item.id === line.item_id);
+          return {
+            item: {
+              ...(product || {}),
+              id: line.item_id,
+              name: line.name,
+              price: Number(line.price),
+              emoji: product?.emoji || '📦'
+            },
+            qty: Number(line.qty)
+          };
+        });
+        lastDiscount.value = Number(result.discount);
+        lastTax.value = Number(result.tax);
+        lastTotal.value = Number(result.total);
+        lastOrderId.value = result.order_id;
+        lastPaymentMethod.value = paymentMethod.value;
+        lastCustomerName.value = selectedCustomer.value?.name || '';
+        showReceipt.value = true;
+        completedSales.value++;
+        order.value = [];
+        selectedCustomerId.value = '';
+        showToast('Sale recorded and stock deducted.');
+        await Promise.all([fetchInventory(), fetchCustomers(), fetchSalesData()]);
       } catch (error) {
-        console.error(error);
-        showToast("Error connecting to Backend!");
+        console.error('Checkout failed:', error);
+        showToast(`Checkout failed: ${error.message}`);
+      } finally {
+        isCompletingSale.value = false;
       }
     }
 
@@ -1379,14 +1299,6 @@ createApp({
     const lowStockCount = computed(() => inventory.value.filter(i => i.stock <= i.min_stock).length);
     const criticalCount = computed(() => inventory.value.filter(i => i.stock === 0).length);
 
-    const topSeller = computed(() => {
-      const entries = Object.entries(salesHistory.value);
-      if (!entries.length) return 'No sales yet';
-      const topId = entries.sort((a, b) => b[1] - a[1])[0][0];
-      const item = menuItems.value.find(m => m.id === topId);
-      return item ? item.emoji + ' ' + item.name : 'No sales yet';
-    });
-
     function canOrder(item, additionalQty = 1) {
       const currentInCart = order.value.find(r => r.item.id === item.id)?.qty || 0;
       return item.stock >= currentInCart + additionalQty;
@@ -1427,45 +1339,58 @@ createApp({
       }
 
       try {
-        const formData = new FormData();
-        ['sku', 'brand', 'model', 'category', 'price', 'stock', 'min_stock', 'max_stock', 'color', 'storage']
-          .forEach(key => formData.append(key, newItem.value[key] ?? ''));
+        let imagePath = null;
+        let imageUrl = null;
         if (newItem.value.imageFile) {
-          formData.append('image', newItem.value.imageFile);
+          const file = newItem.value.imageFile;
+          if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+            showToast('Choose an image smaller than 5 MB.');
+            return;
+          }
+          imagePath = `${Date.now()}-${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+          const { error: uploadError } = await supabaseClient.storage
+            .from('product-images')
+            .upload(imagePath, file, { contentType: file.type, upsert: false });
+          if (uploadError) throw uploadError;
+          imageUrl = supabaseClient.storage.from('product-images').getPublicUrl(imagePath).data.publicUrl;
         }
 
-        const response = await apiFetch('/add-product', {
-          method: 'POST',
-          body: formData
+        const { error } = await supabaseClient.from('menu_items').insert({
+          sku: newItem.value.sku,
+          brand: newItem.value.brand,
+          model: newItem.value.model,
+          name: newItem.value.model,
+          category: newItem.value.category,
+          price: newItem.value.price,
+          stock: newItem.value.stock,
+          min_stock: newItem.value.min_stock,
+          max_stock: newItem.value.max_stock,
+          color: newItem.value.color,
+          storage: newItem.value.storage,
+          image_path: imagePath,
+          image_url: imageUrl
         });
-        const result = await response.json();
-        if (result.status === 'success') {
-          showToast("Product added to the catalog.");
-          newItem.value = {
-            sku: '',
-            brand: '',
-            model: '',
-            price: null,
-            category: '',
-            stock: 0,
-            min_stock: 2,
-            max_stock: 10,
-            color: '',
-            storage: '',
-            imageFile: null,
-          };
-          await fetchInventory();
-        } else {
-          showToast("Error: " + (result.message || "Failed to add product"));
+        if (error) {
+          if (imagePath) {
+            const { error: cleanupError } = await supabaseClient.storage.from('product-images').remove([imagePath]);
+            if (cleanupError) console.error('Could not clean up uploaded image:', cleanupError);
+          }
+          throw error;
         }
+        showToast('Product added to the catalog.');
+        newItem.value = {
+          sku: '', brand: '', model: '', price: null, category: '',
+          stock: 0, min_stock: 2, max_stock: 10, color: '', storage: '', imageFile: null
+        };
+        await fetchInventory();
       } catch (error) {
-        console.error(error);
-        showToast("Error connecting to backend.");
+        console.error('Product creation failed:', error);
+        showToast(`Could not add product: ${error.message}`);
       }
     }
 
     function handleImageUpload(event) {
-      const file = event.target.files[0];
+      const file = event.target.files?.[0];
       if (file) {
         newItem.value.imageFile = file;
       }
@@ -1474,19 +1399,23 @@ createApp({
     async function deleteProduct(item) {
       if (!confirm(`Remove ${item.name} (${item.sku}) from the catalog?`)) return;
       try {
-        const response = await apiFetch(`/delete-product/${item.id}`, {
-          method: 'DELETE'
-        });
-        const result = await response.json();
-        if (result.status === 'success') {
-          showToast("Product removed.");
-          await fetchInventory();
-        } else {
-          showToast("Error: " + result.message);
+        const { data, error } = await supabaseClient.rpc('delete_product', { p_product_id: item.id });
+        if (error) throw error;
+        let cleanupMessage = '';
+        if (data.image_path) {
+          const { error: cleanupError } = await supabaseClient.storage
+            .from('product-images')
+            .remove([data.image_path]);
+          if (cleanupError) {
+            console.error('Product was deleted, but image cleanup failed:', cleanupError);
+            cleanupMessage = ` Image cleanup failed: ${cleanupError.message}`;
+          }
         }
+        showToast(`Product removed.${cleanupMessage}`);
+        await fetchInventory();
       } catch (error) {
-        console.error(error);
-        showToast("Error connecting to backend.");
+        console.error('Product removal failed:', error);
+        showToast(`Could not remove product: ${error.message}`);
       }
     }
 
@@ -1498,33 +1427,18 @@ createApp({
       }
 
       try {
-        const response = await apiFetch('/add-customer', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newCustomer.value)
+        const { error } = await supabaseClient.from('customers').insert({
+          name: newCustomer.value.name.trim(),
+          email: newCustomer.value.email.trim().toLowerCase()
         });
-
-        const result = await response.json();
-
-        if (result.status === 'success') {
-          showToast("Customer added successfully!");
-          // Reset form
-          newCustomer.value = {
-            name: '',
-            email: '',
-            points: 0,
-            totalSpent: 0,
-            visits: 0
-          };
-          showNewCustomerForm.value = false;
-          // Refresh customers
-          await fetchCustomers();
-        } else {
-          showToast("Error: " + result.message);
-        }
+        if (error) throw error;
+        showToast('Customer added successfully.');
+        newCustomer.value = { name: '', email: '', points: 0, totalSpent: 0, visits: 0 };
+        showNewCustomerForm.value = false;
+        await fetchCustomers();
       } catch (error) {
-        console.error(error);
-        showToast("Error adding customer");
+        console.error('Customer creation failed:', error);
+        showToast(`Could not add customer: ${error.message}`);
       }
     }
 
@@ -1560,26 +1474,20 @@ createApp({
         return;
       }
       try {
-        const response = await apiFetch(`/edit-product/${editingProduct.value.id}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const { error } = await supabaseClient.from('menu_items')
+          .update({
             stock: editingStock.value,
             min_stock: editingMinStock.value,
             max_stock: editingMaxStock.value
           })
-        });
-        const result = await response.json();
-        if (result.status === 'success') {
-          showToast(`${editingProduct.value.name} stock updated.`);
-          showEditModal.value = false;
-          await fetchInventory();
-        } else {
-          showToast("Error: " + result.message);
-        }
+          .eq('id', editingProduct.value.id);
+        if (error) throw error;
+        showToast(`${editingProduct.value.name} stock updated.`);
+        showEditModal.value = false;
+        await fetchInventory();
       } catch (error) {
-        console.error(error);
-        showToast("Error updating product stock.");
+        console.error('Product update failed:', error);
+        showToast(`Could not update product: ${error.message}`);
       }
     }
 
@@ -1597,42 +1505,20 @@ createApp({
           return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         });
 
-        // Prepare prediction data
-        const predictionLabels = (predictions.value && predictions.value.predictions || []).slice(0, 30).map(p => new Date(p.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
-        const predictionData = (predictions.value && predictions.value.predictions || []).slice(0, 30).map(p => p.predicted_sales);
-
-        // Combine labels - predictions start after actual sales data
-        const allLabels = [...chartDates, ...predictionLabels];
-
-        // Align prediction data with combined labels
-        const alignedPredictionData = new Array(chartSalesData.length).fill(null).concat(predictionData);
-
         chartInstance = new Chart(canvas, {
           type: 'line',
           data: {
-            labels: allLabels.length > 0 ? allLabels : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-            datasets: [
-              {
-                label: 'Actual Sales (AED)',
-                data: [...chartSalesData, ...new Array(Math.max(0, allLabels.length - chartSalesData.length)).fill(null)],
-                borderColor: '#2563eb',
-                backgroundColor: 'rgba(37,99,235,0.05)',
-                tension: 0.4,
-                fill: true,
-                pointRadius: 2,
-                pointHoverRadius: 4
-              },
-              {
-                label: 'Predicted Sales (AED)',
-                data: alignedPredictionData,
-                borderColor: '#6366f1',
-                borderDash: [5, 5],
-                tension: 0.4,
-                fill: false,
-                pointRadius: 2,
-                pointHoverRadius: 4
-              }
-            ]
+            labels: chartDates.length > 0 ? chartDates : ['No sales data'],
+            datasets: [{
+              label: 'Revenue (AED)',
+              data: chartSalesData.length > 0 ? chartSalesData : [0],
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37,99,235,0.05)',
+              tension: 0.4,
+              fill: true,
+              pointRadius: 2,
+              pointHoverRadius: 4
+            }]
           },
           options: { responsive: true, maintainAspectRatio: false }
         });
@@ -1643,6 +1529,8 @@ createApp({
     }
 
     function initMiniCharts() {
+      Object.values(miniChartInstances).forEach(chart => chart.destroy());
+      miniChartInstances = {};
       // Daily Sales Trend (last 30 days)
       const dailyCanvas = document.getElementById('chart-daily');
       if (dailyCanvas && salesData.value.length > 0) {
@@ -1650,7 +1538,7 @@ createApp({
         const dailyLabels = last30.map(s => new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
         const dailySales = last30.map(s => s.sales);
 
-        new Chart(dailyCanvas, {
+        miniChartInstances.daily = new Chart(dailyCanvas, {
           type: 'bar',
           data: {
             labels: dailyLabels,
@@ -1671,40 +1559,6 @@ createApp({
         });
       }
 
-      // 30-Day Predictions
-      const forecastCanvas = document.getElementById('chart-forecast');
-      if (forecastCanvas && predictions.value.predictions) {
-        const pred30 = (predictions.value.predictions || []).slice(0, 30);
-        const forecastLabels = pred30.map((p, i) => {
-          if (i % 5 === 0 || i === pred30.length - 1) return new Date(p.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-          return '';
-        });
-        const forecastSales = pred30.map(p => p.predicted_sales);
-
-        new Chart(forecastCanvas, {
-          type: 'line',
-          data: {
-            labels: forecastLabels,
-            datasets: [{
-              label: 'Predicted Sales (AED)',
-              data: forecastSales,
-              borderColor: '#16a34a',
-              backgroundColor: 'rgba(22,163,74,0.1)',
-              fill: true,
-              tension: 0.4,
-              pointRadius: 2,
-              pointBackgroundColor: '#16a34a'
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: true, position: 'bottom' } },
-            scales: { y: { beginAtZero: true } }
-          }
-        });
-      }
-
       // Loyalty Engagement (pie chart)
       const loyaltyCanvas = document.getElementById('chart-loyalty');
       if (loyaltyCanvas && customers.value.length > 0) {
@@ -1712,7 +1566,7 @@ createApp({
         const regularCount = customers.value.filter(c => c.points >= 30 && c.points < 50).length;
         const newCount = customers.value.filter(c => c.points < 30).length;
 
-        new Chart(loyaltyCanvas, {
+        miniChartInstances.loyalty = new Chart(loyaltyCanvas, {
           type: 'doughnut',
           data: {
             labels: ['Elite (50+)', 'Regular (30-49)', 'New (<30)'],
@@ -1737,7 +1591,7 @@ createApp({
         const monthLabels = monthlyData.value.slice(0, 6).map(m => m.month).reverse();
         const monthSales = monthlyData.value.slice(0, 6).map(m => m.total_sales).reverse();
 
-        new Chart(monthlyCanvas, {
+        miniChartInstances.monthly = new Chart(monthlyCanvas, {
           type: 'bar',
           data: {
             labels: monthLabels,
@@ -1765,7 +1619,7 @@ createApp({
         const transLabels = last30.map(s => new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
         const transactions = last30.map(s => s.transactions);
 
-        new Chart(transCanvas, {
+        miniChartInstances.transactions = new Chart(transCanvas, {
           type: 'line',
           data: {
             labels: transLabels,
@@ -1798,21 +1652,19 @@ createApp({
     async function generateReport(type) {
       if (isGeneratingReport.value) return;
       isGeneratingReport.value = true;
-      showToast(`Generating ${type} report with AI insights...`);
+      showToast(`Generating ${type} sales report...`);
 
       try {
-        // 1. Fetch AI remarks
-        const response = await apiFetch(`/report/insights/${type}`);
-        const data = await response.json();
-        const remarks = data.remarks || ["Analysis complete. Performance is steady."];
-        const breakdown = data.payment_breakdown || { Cash: 0, Card: 0 };
-
-        // 2. Populate report data
         const now = new Date();
-        reportData.value.date = now.toLocaleString();
-        reportData.value.remarks = remarks;
-        reportData.value.cashTotal = breakdown.Cash.toFixed(2);
-        reportData.value.cardTotal = breakdown.Card.toFixed(2);
+        reportData.value = {
+          title: '',
+          date: now.toLocaleString(),
+          totalSales: '0.00',
+          transactions: 0,
+          avgOrder: '0.00',
+          lowStock: lowStockCount.value,
+          remarks: []
+        };
 
         let chartLabels = [];
         let chartValues = [];
@@ -1846,8 +1698,12 @@ createApp({
           });
           chartValues = months.map(m => m.total_sales);
         }
+        reportData.value.remarks = [
+          `${reportData.value.transactions} transactions recorded in this report period.`,
+          `Average order value: AED ${reportData.value.avgOrder}.`,
+          `${reportData.value.lowStock} products are at or below their reorder level.`
+        ];
 
-        // 3. Render Char
         await nextTick();
         const ctx = document.getElementById('report-chart');
         if (reportChartInstance) reportChartInstance.destroy();
@@ -1872,33 +1728,29 @@ createApp({
           }
         });
 
-        // Wait a tiny bit for DOM and chart to stabilize
         await new Promise(r => setTimeout(r, 600));
-
-        // 4. Capture Image
         const container = document.getElementById('report-container');
         const canvas = await html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
-
-        canvas.toBlob(async (blob) => {
-          if (!blob) throw new Error("Could not create image blob");
-          const file = new File([blob], `${type}-report.png`, { type: 'image/png' });
-
-          // 5. Try sharing natively (works on Mobile & Mac Safari), fallback to download
-          if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-            try {
-              await navigator.share({ title: `MobWiz ${type} Report`, files: [file] });
-              showToast("Report shared successfully!");
-            } catch (e) {
-              if (e.name !== 'AbortError') { downloadBlob(blob, `${type}-report.png`); }
-            }
-          } else {
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(result => result ? resolve(result) : reject(new Error('Could not create report image')), 'image/png');
+        });
+        const file = new File([blob], `${type}-report.png`, { type: 'image/png' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ title: `MobWiz ${type} Report`, files: [file] });
+            showToast('Report shared successfully.');
+          } catch (error) {
+            if (error.name === 'AbortError') return;
             downloadBlob(blob, `${type}-report.png`);
-            showToast("Report downloaded successfully!");
+            showToast('Report downloaded.');
           }
-        }, 'image/png');
-      } catch (e) {
-        console.error(e);
-        showToast("Error generating report");
+        } else {
+          downloadBlob(blob, `${type}-report.png`);
+          showToast('Report downloaded.');
+        }
+      } catch (error) {
+        console.error('Report generation failed:', error);
+        showToast(`Could not generate report: ${error.message}`);
       } finally { isGeneratingReport.value = false; }
     }
 
@@ -1910,71 +1762,43 @@ createApp({
       URL.revokeObjectURL(url);
     }
 
-    // User Management Functions
+    function csvCell(value) {
+      const text = value == null ? '' : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    }
+
     async function fetchUsers() {
+      if (!supabaseClient) return;
       try {
-        const response = await apiFetch('/get-users');
-        const data = await response.json();
-        if (Array.isArray(data)) {
-          users.value = data;
-        } else if (data.status === 'success') {
-          users.value = data.users || [];
-        } else {
-          showToast('Failed to fetch users');
-        }
-      } catch (e) {
-        console.error('Error fetching users:', e);
-        showToast('Error fetching users');
+        const { data, error } = await supabaseClient
+          .from('profiles')
+          .select('id,email,role,created_at')
+          .order('email');
+        if (error) throw error;
+        users.value = data;
+      } catch (error) {
+        console.error('Profile query failed:', error);
+        showToast(`Could not load user profiles: ${error.message}`);
       }
     }
 
-    async function updateUserPassword() {
-      const { managerPassword, targetUser, newPassword } = changePassForm.value;
-
-      if (!managerPassword) {
-        showToast('Please enter manager password');
-        return;
-      }
-      if (!targetUser) {
-        showToast('Please select a user');
-        return;
-      }
-      if (!newPassword || newPassword.length < 12) {
-        showToast('Password must be at least 12 characters');
-        return;
-      }
-
-      try {
-        const response = await apiFetch('/change-password', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            manager_password: managerPassword,
-            target_user: targetUser,
-            new_password: newPassword
-          })
+    onMounted(async () => {
+      if (supabaseClient) {
+        supabaseClient.auth.onAuthStateChange(event => {
+          if (event === 'SIGNED_OUT') {
+            isLoggedIn.value = false;
+            userRole.value = '';
+            tab.value = 'pos';
+          }
         });
-        const data = await response.json();
-
-        if (data.status === 'success') {
-          showToast(`✅ Password updated for ${targetUser}`);
-          changePassForm.value = { managerPassword: '', targetUser: '', newPassword: '' };
-          await fetchUsers();
-        } else {
-          showToast(data.message || 'Failed to update password');
+        try {
+          const { data, error } = await supabaseClient.auth.getSession();
+          if (error) throw error;
+          if (data.session) await applySession(data.session);
+        } catch (error) {
+          console.error('Could not restore Supabase session:', error);
+          showToast(error.message || 'Could not restore your session.');
         }
-      } catch (e) {
-        console.error('Error updating password:', e);
-        showToast('Error updating password');
-      }
-    }
-
-    onMounted(() => {
-      window.addEventListener('mobwiz-auth-expired', handleLogout);
-      if (isLoggedIn.value) {
-        fetchMenuItems();
-        fetchCustomers();
-        if (userRole.value === 'manager') fetchSalesData();
       }
       updateTime();
       setInterval(updateTime, 30000);
@@ -1983,9 +1807,9 @@ createApp({
     return {
       tab, activeCat, order, selectedCustomerId, custSearch, inventory, menuItems, customers,
       categories, filteredMenuItems, filteredCustomers, filteredPOSCustomers, selectedCustomer, subtotal, loyaltyDiscount,
-      tax, total, totalItems, lowStockCount, criticalCount, completedSales, todaySales, topSeller,
+      tax, total, totalItems, lowStockCount, criticalCount, completedSales, todaySales, isCompletingSale,
       toast, showReceipt, lastOrder, lastDiscount, lastTax, lastTotal, lastCustomerName, lastOrderId, lastPaymentMethod, currentTime,
-      paymentMethod, transactions, selectedTransaction, fetchTransactions, voidTransaction, viewTransaction, exportDB,
+      paymentMethod, transactions, selectedTransaction, fetchTransactions, voidTransaction, viewTransaction,
       newItem, addNewProduct, productCategories,
       customerSearch, showNewCustomerForm, newCustomer, addNewCustomer,
       inventorySearch, filteredInventory,
@@ -1993,10 +1817,10 @@ createApp({
       canOrder, stockBadgeClass, stockLabel, barClass, initChart,
       handleImageUpload, deleteProduct, productImageUrl,
       showEditModal, editingProduct, editingStock, editingMinStock, editingMaxStock, openEditProduct, saveEditProduct,
-      salesData, monthlyData, predictions, analyticsLoading, fetchSalesData,
+      salesData, monthlyData, analyticsLoading, fetchSalesData,
       isGeneratingReport, reportData, generateReport,
-      isLoggedIn, userRole, loginUsername, loginPassword, handleLogin, handleLogout,
-      users, changePassForm, fetchUsers, updateUserPassword
+      isLoggedIn, userRole, loginEmail, loginPassword, handleLogin, handleLogout,
+      users, fetchUsers
     };
   }
 }).mount('#app');
