@@ -1,7 +1,9 @@
 import os
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
-DATABASE_URL = os.environ.get("SUPABASE_DB_URL", "")
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+DIRECT_URL = os.environ.get("DIRECT_URL", "")
 
 PRODUCTS = [
     ("IPH16PM-256-TI", "Apple", "iPhone 16 Pro Max", "Smartphones", 5099, 8, 2, "256GB", "Titanium", "unit"),
@@ -32,16 +34,42 @@ ACCOUNT_ENV = {
 }
 
 
-def connect_db():
-    if not DATABASE_URL:
-        raise RuntimeError("Set SUPABASE_DB_URL to the Supabase PostgreSQL connection URI")
+def _connect(url, environment_variable):
+    if not url:
+        raise RuntimeError(
+            "Set {} to a Supabase PostgreSQL connection URI".format(
+                environment_variable
+            )
+        )
     import psycopg
 
-    return psycopg.connect(DATABASE_URL, sslmode="require", connect_timeout=10)
+    parsed = urlsplit(url)
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key.lower() != "pgbouncer"
+    ]
+    driver_url = urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment)
+    )
+    return psycopg.connect(
+        driver_url,
+        sslmode="require",
+        connect_timeout=10,
+        prepare_threshold=None,
+    )
+
+
+def connect_db():
+    return _connect(DATABASE_URL, "DATABASE_URL")
+
+
+def connect_direct_db():
+    return _connect(DIRECT_URL, "DIRECT_URL")
 
 
 def setup_database():
-    with connect_db() as connection:
+    with connect_direct_db() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """

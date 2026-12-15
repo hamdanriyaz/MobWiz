@@ -16,7 +16,9 @@ services:
         value: /var/data
       - key: SUPABASE_URL
         value: https://oilsrlgpkjcgrdqrmnmn.supabase.co
-      - key: SUPABASE_DB_URL
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false

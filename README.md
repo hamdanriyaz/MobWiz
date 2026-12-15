@@ -24,7 +24,8 @@ In the Supabase dashboard, copy:
 
 - The project **anon/public key**.
 - The legacy **service_role JWT key** (not the publishable/anon key).
-- The PostgreSQL connection URI from **Project Settings → Database → Connect**. Use SSL. The password placeholder in the URI must be replaced with the database password from your project.
+- The **transaction-mode pooler** URI (`:6543`, `pgbouncer=true`) for normal application queries.
+- The **session-mode pooler** URI (`:5432`) for startup schema setup. Replace each password placeholder with your Supabase database password.
 
 Treat the database URI and service-role key as secrets. Never put them in Git, `config.js`, or Cloudflare's public build variables.
 
@@ -36,7 +37,8 @@ In Cloudflare, choose **Workers & Pages → Create → Pages → Connect to Git*
 
 In Render, choose **New → Blueprint**, connect `mobwiz07-creator/MobWiz`, and use `render.yaml`. Set these prompted environment variables:
 
-- `SUPABASE_DB_URL` — the complete PostgreSQL URI from Supabase, including its real password and `sslmode=require`.
+- `DATABASE_URL` — the transaction-mode pooler URI from Supabase (`:6543`, `pgbouncer=true`).
+- `DIRECT_URL` — the session-mode pooler URI (`:5432`), used for schema setup at startup.
 - `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` — the two Supabase keys.
 - `MOBWIZ_MANAGER_EMAIL` and `MOBWIZ_CASHIER_EMAIL` — valid, separate email addresses for the two Supabase Auth accounts.
 - `MOBWIZ_MANAGER_PASSWORD` and `MOBWIZ_CASHIER_PASSWORD` — strong, unique passwords of at least 12 characters.
@@ -44,7 +46,7 @@ In Render, choose **New → Blueprint**, connect `mobwiz07-creator/MobWiz`, and 
 
 The existing login screen uses the usernames `manager` and `cashier`; each is linked to its configured email in Supabase Auth. The password environment variables are used only when creating the Auth users for the first time. Changing them later does not reset an existing Supabase password; use the app's manager password screen instead.
 
-The Blueprint includes a persistent disk for uploaded product images. Render's Starter service and disk can incur charges; review pricing before deploying. If Render cannot connect to the direct Supabase database hostname, use the **Session pooler** connection URI shown in Supabase's Connect panel.
+The backend forces SSL and disables prepared statements for compatibility with the transaction-mode pooler. The Blueprint includes a persistent disk for uploaded product images. Render's Starter service and disk can incur charges; review pricing before deploying.
 
 ### 4. Connect and verify
 
@@ -57,7 +59,8 @@ Install dependencies and set the same Supabase environment variables used by the
 ```powershell
 python -m pip install -r requirements.txt
 $env:SUPABASE_URL = "https://oilsrlgpkjcgrdqrmnmn.supabase.co"
-$env:SUPABASE_DB_URL = "postgresql://postgres:<database-password>@db.oilsrlgpkjcgrdqrmnmn.supabase.co:5432/postgres?sslmode=require"
+$env:DATABASE_URL = "postgresql://postgres.oilsrlgpkjcgrdqrmnmn:<database-password>@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true"
+$env:DIRECT_URL = "postgresql://postgres.oilsrlgpkjcgrdqrmnmn:<database-password>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
 $env:SUPABASE_ANON_KEY = "<supabase-anon-key>"
 $env:SUPABASE_SERVICE_ROLE_KEY = "<supabase-service-role-key>"
 $env:MOBWIZ_MANAGER_EMAIL = "<manager-email>"
