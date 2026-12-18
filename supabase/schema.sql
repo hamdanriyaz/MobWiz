@@ -280,10 +280,10 @@ begin
             raise exception 'Customer was not found';
         end if;
         if p_apply_loyalty_discount and v_customer_points < 500 then
-            raise exception 'A customer needs 500 loyalty points to use the 5% reward';
+            raise exception 'A customer needs 500 loyalty points to use the 5%% reward';
         end if;
     elsif p_apply_loyalty_discount then
-        raise exception 'Select a loyalty customer to use the 5% reward';
+        raise exception 'Select a loyalty customer to use the 5%% reward';
     end if;
     if p_apply_loyalty_discount then
         v_discount := round(v_subtotal * 0.05, 2);
