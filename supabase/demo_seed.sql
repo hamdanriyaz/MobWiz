@@ -1,5 +1,34 @@
 begin;
 
+alter table public.menu_items
+    add column if not exists emoji text,
+    add column if not exists is_service boolean not null default false;
+
+alter table public.orders
+    add column if not exists points_earned integer,
+    add column if not exists is_demo boolean not null default false;
+
+update public.orders
+set points_earned = case
+    when customer_id is not null then floor(total_amount / 10)::integer
+    else 0
+end
+where points_earned is null;
+
+alter table public.orders
+    alter column points_earned set default 0,
+    alter column points_earned set not null;
+
+insert into public.menu_items
+    (sku, brand, model, name, category, price, stock, min_stock, max_stock, unit, emoji, is_service)
+values
+    ('SVC-SCREEN-GUARD', 'MobWiz', 'Screen protector fitting', 'Screen protector fitting', 'Services', 15, 0, 0, 0, 'service', '🛠️', true),
+    ('SVC-SIM-SETUP', 'MobWiz', 'SIM card setup', 'SIM card setup & activation', 'Services', 20, 0, 0, 0, 'service', '📱', true),
+    ('SVC-DATA-TRANSFER', 'MobWiz', 'Phone data transfer', 'Phone setup & data transfer', 'Services', 49, 0, 0, 0, 'service', '📦', true),
+    ('SVC-PORT-CLEAN', 'MobWiz', 'Charging port cleaning', 'Charging port cleaning', 'Services', 25, 0, 0, 0, 'service', '🔌', true),
+    ('SVC-SOFTWARE-HELP', 'MobWiz', 'Software troubleshooting', 'Software troubleshooting', 'Services', 35, 0, 0, 0, 'service', '🛠️', true)
+on conflict (sku) do nothing;
+
 with demo_daily as (
     select created_at::date as sale_date,
            sum(total_amount) as total,
@@ -173,3 +202,10 @@ set daily_sales = public.sales.daily_sales + excluded.daily_sales,
     transactions = public.sales.transactions + excluded.transactions;
 
 commit;
+
+select count(*) as demo_transactions,
+       min(created_at)::date as first_day,
+       max(created_at)::date as last_day,
+       sum(total_amount) as demo_revenue_aed
+from public.orders
+where is_demo;

@@ -27,7 +27,9 @@ The browser uses only the Supabase project URL and public anon/publishable key. 
 
    Existing accounts linked in `app_users` are migrated by the schema script. Do not assign a role to an account unless it should have access to the shop.
 
-4. To populate a presentation environment with fictional activity for the past 30 days, run [`supabase/demo_seed.sql`](./supabase/demo_seed.sql) in SQL Editor after the schema. It creates randomized demo orders and customers, marks sample bills as **DEMO**, and does not change stock. Re-running it replaces the previous demo orders. Do not run it in a live shop database.
+4. To populate a presentation environment with fictional activity for the past 30 days, run [`supabase/demo_seed.sql`](./supabase/demo_seed.sql) in SQL Editor after the latest schema. It creates randomized demo orders and customers, marks sample bills as **DEMO**, and does not change stock. Re-running it replaces the previous demo orders. Do not run it in a live shop database.
+
+On an existing project, rerun the latest [`supabase/schema.sql`](./supabase/schema.sql) before seeding. It adds the `is_demo` and service fields and updates the checkout RPC; running only the demo seed does not update checkout behavior.
 
 ## Cloudflare Pages deployment
 
