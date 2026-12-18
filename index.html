@@ -99,15 +99,15 @@
   .menu-item:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); transform: translateY(-1px); }
   .menu-item:active { transform: scale(0.97); }
   .menu-emoji { font-size: 26px; line-height: 1; }
-  .menu-name { font-weight: 600; font-size: 12.5px; color: var(--text); line-height: 1.3; }
-  .menu-price { font-weight: 700; font-size: 14px; color: var(--accent2); }
+  .menu-name { font-weight: 600; font-size: 12.5px; color: var(--text); line-height: 1.3; overflow-wrap: anywhere; }
+  .menu-price { font-weight: 700; font-size: 14px; color: var(--accent2); white-space: nowrap; flex-shrink: 0; }
   .menu-item.out-of-stock { opacity: 0.5; pointer-events: none; }
-  .order-panel { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
-  .order-panel .card { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .order-panel { display: flex; flex-direction: column; height: 100%; overflow: visible; min-width: 0; }
+  .order-panel .card { flex: 1; display: flex; flex-direction: column; overflow: visible; min-width: 0; }
   .order-items { flex: 1; overflow-y: auto; padding: 12px 16px; }
   .order-empty { padding: 32px 16px; text-align: center; color: var(--text3); font-size: 13px; }
   .order-empty-icon { font-size: 36px; margin-bottom: 8px; }
-  .order-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .order-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
   .order-row:last-child { border-bottom: none; }
   .order-info { flex: 1; min-width: 0; }
   .order-name { font-weight: 600; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -116,7 +116,7 @@
   .qty-btn { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border2); background: var(--surface); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: var(--text); transition: all 0.12s; }
   .qty-btn:hover { background: var(--bg); border-color: var(--accent); color: var(--accent); }
   .qty-num { font-weight: 700; font-size: 14px; color: var(--text); min-width: 20px; text-align: center; }
-  .order-line-total { font-weight: 700; font-size: 13px; color: var(--text); min-width: 48px; text-align: right; }
+  .order-line-total { font-weight: 700; font-size: 12px; color: var(--text); min-width: 48px; text-align: right; white-space: nowrap; }
   .remove-btn { color: var(--text3); cursor: pointer; padding: 3px; border-radius: 6px; transition: all 0.12s; }
   .remove-btn:hover { color: var(--red); background: var(--red-bg); }
   .order-summary { padding: 14px 16px; border-top: 1px solid var(--border); background: var(--surface2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
@@ -127,9 +127,22 @@
   .loyalty-select select { width: 100%; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border2); background: var(--surface); font-family: 'DM Sans', sans-serif; font-size: 13px; color: var(--text); outline: none; cursor: pointer; }
   .loyalty-select select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
   .discount-badge { margin: 0 16px 8px; }
+  .customer-results { position: absolute; z-index: 20; top: 38px; left: 0; right: 0; max-height: 220px; overflow-y: auto; padding: 4px; background: var(--surface); border: 1px solid var(--border2); border-radius: 10px; box-shadow: var(--shadow-md); }
+  .customer-result { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+  .customer-result:hover, .customer-result:focus { background: var(--accent-bg); outline: none; }
+  .customer-result-meta { color: var(--text3); font-size: 11px; }
+  .pos-type-switch { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface2); flex-shrink: 0; }
+  .pos-type-button { padding: 6px 9px; border: 0; border-radius: 8px; background: transparent; color: var(--text2); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .pos-type-button.active { background: var(--surface); color: var(--accent2); box-shadow: var(--shadow); }
+  .icon-picker { display: flex; flex-wrap: wrap; gap: 7px; }
+  .icon-choice { width: 38px; height: 38px; border: 1px solid var(--border2); border-radius: 9px; background: var(--surface); font-size: 20px; cursor: pointer; }
+  .icon-choice.selected { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 2px var(--accent-border); }
   .complete-btn { margin: 10px 16px 16px; padding: 13px; background: var(--accent); color: white; border: none; border-radius: var(--radius); font-family: 'Sora', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.18s; display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 32px); }
   .complete-btn:hover { background: var(--accent2); transform: translateY(-1px); box-shadow: var(--shadow-md); }
   .complete-btn:disabled { opacity: 0.45; pointer-events: none; }
+  .loyalty-reward-button { width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--purple-border); border-radius: 9px; background: var(--surface); color: var(--purple); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
+  .loyalty-reward-button.active { background: var(--purple-bg); box-shadow: 0 0 0 2px var(--purple-border); }
+  .loyalty-reward-button:disabled { cursor: not-allowed; opacity: .7; }
   .inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
   .inv-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
   .inv-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
@@ -180,6 +193,12 @@
   ::-webkit-scrollbar { width: 5px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
+  @media (max-width: 1100px) {
+    .pos-layout { grid-template-columns: minmax(0, 1fr) minmax(290px, 340px); gap: 12px; }
+    .content { padding: 16px; }
+    .order-panel .card-header { padding: 14px 12px; }
+    .loyalty-select { margin-left: 12px; margin-right: 12px; }
+  }
   @media (max-width: 700px) {
     .content { padding: 12px; }
     .topbar { padding: 0 12px; gap: 10px; }
@@ -189,6 +208,9 @@
     .pos-header-actions { flex-wrap: wrap; }
     .pos-search { width: 100%; min-width: 0; }
     .pos-header-actions .badge { margin-left: auto; }
+    .pos-layout { height: auto; }
+    .pos-card-header { flex-wrap: wrap; gap: 8px; }
+    .pos-card-header .pos-header-actions { flex-basis: 100%; }
   }
 </style>
 </head>
@@ -292,8 +314,12 @@
       <div v-if="tab==='pos'" class="pos-layout">
         <div style="display:flex;flex-direction:column;overflow:hidden;">
           <div class="card" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
-            <div class="card-header">
-              <span class="card-title">Products</span>
+            <div class="card-header pos-card-header">
+              <span class="card-title">{{posType === 'services' ? 'Services' : 'Products'}}</span>
+              <div class="pos-type-switch" role="group" aria-label="POS item type">
+                <button type="button" class="pos-type-button" :class="{active: posType === 'products'}" @click="setPOSItemType('products')">Products</button>
+                <button type="button" class="pos-type-button" :class="{active: posType === 'services'}" @click="setPOSItemType('services')">Services</button>
+              </div>
               <div class="pos-header-actions">
                 <label class="pos-search">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -304,9 +330,9 @@
                     type="search"
                     class="search-input"
                     aria-label="Search products"
-                    placeholder="Search products, brand, or SKU">
+                    :placeholder="posType === 'services' ? 'Search services...' : 'Search products, brand, or SKU'">
                 </label>
-                <span class="badge badge-accent">{{filteredMenuItems.length}} products</span>
+                <span class="badge badge-accent">{{filteredMenuItems.length}} {{posType}}</span>
               </div>
             </div>
             <div class="category-tabs">
@@ -316,7 +342,7 @@
               <div v-for="item in filteredMenuItems" :key="item.id"
                 class="menu-item" :class="{'out-of-stock': !canOrder(item)}" @click="addToOrder(item)">
                 <div style="display:flex;justify-content:center;align-items:center;margin-bottom:4px;min-height:48px;">
-                  <img v-if="item.image_url" :src="productImageUrl(item.image_url)" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:12px;" />
+                  <img v-if="item.image_url && !item.hasCustomEmoji" :src="productImageUrl(item.image_url)" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:12px;" />
                   <div v-else class="menu-emoji">{{item.emoji}}</div>
                 </div>
                 <div class="menu-name">{{item.name}}</div>
@@ -324,15 +350,16 @@
                   {{item.brand}} <span v-if="item.storage">• {{item.storage}}</span>
                   <span v-if="item.color">• {{item.color}}</span>
                 </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;gap:4px;flex-wrap:wrap;">
                   <div class="menu-price">AED {{item.price.toFixed(2)}}</div>
-                  <span class="badge" :class="item.stock <= item.min_stock ? 'badge-amber' : 'badge-green'" style="font-size:10px;padding:2px 6px;">
+                  <span v-if="item.is_service" class="badge badge-blue" style="font-size:10px;padding:2px 6px;">Service</span>
+                  <span v-else class="badge" :class="item.stock <= item.min_stock ? 'badge-amber' : 'badge-green'" style="font-size:10px;padding:2px 6px;">
                     {{item.stock}} in stock
                   </span>
                 </div>
               </div>
               <div v-if="filteredMenuItems.length === 0" class="pos-empty-results">
-                No products match your search or category.
+                No {{posType}} match your search or category.
               </div>
             </div>
           </div>
@@ -347,12 +374,29 @@
             <div class="loyalty-select">
               <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:5px;">Customer</label>
               <div style="position:relative;">
-                <input v-model="customerSearch" type="text" placeholder="Search customers..." class="search-input" style="margin-bottom:8px;">
-                <select v-model="selectedCustomerId" style="width:100%;padding:8px 12px;border-radius:10px;border:1px solid var(--border2);background:var(--surface);font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);outline:none;">
-                  <option value="">Walk-in Customer</option>
-                  <option v-for="c in filteredPOSCustomers" :key="c.id" :value="c.id">{{c.name}} ({{c.points}} pts)</option>
-                  <option disabled v-if="filteredPOSCustomers.length === 0">No matching customers</option>
-                </select>
+                <input
+                  v-model="customerSearch"
+                  @focus="customerDropdownOpen = true"
+                  @input="selectedCustomerId = ''; customerDropdownOpen = true; applyLoyaltyDiscount = false"
+                  @blur="closeCustomerDropdown"
+                  @keydown.esc="customerDropdownOpen = false"
+                  type="text"
+                  :placeholder="selectedCustomer ? selectedCustomer.name : 'Search customers...'"
+                  class="search-input"
+                  style="margin-bottom:8px;"
+                  role="combobox"
+                  aria-label="Search and select customer"
+                  :aria-expanded="customerDropdownOpen">
+                <div v-if="customerDropdownOpen" class="customer-results" role="listbox">
+                  <button type="button" class="customer-result" @click="selectPOSCustomer(null)">
+                    <span>Walk-in Customer</span><span class="customer-result-meta">No loyalty account</span>
+                  </button>
+                  <button v-for="c in filteredPOSCustomers" :key="c.id" type="button" class="customer-result" @click="selectPOSCustomer(c)">
+                    <span>{{c.name}}<br><span class="customer-result-meta">{{c.email}}</span></span>
+                    <span class="badge badge-purple" style="font-size:10px;padding:2px 6px;">{{c.points}} pts</span>
+                  </button>
+                  <div v-if="!filteredPOSCustomers.length" style="padding:10px;color:var(--text3);font-size:12px;">No matching customers</div>
+                </div>
                 <button type="button" @click="showNewCustomerForm = !showNewCustomerForm" class="btn-sm" style="margin-top:8px;width:100%;">+ Add New Customer</button>
               </div>
 
@@ -370,10 +414,19 @@
                 </div>
               </div>
             </div>
-            <div v-if="selectedCustomer && selectedCustomer.points >= 50" class="discount-badge">
-              <span class="badge badge-purple" style="font-size:11.5px;width:calc(100%);justify-content:center;">
-                ⭐ Loyal Customer — 10% Discount Applied!
-              </span>
+            <div class="discount-badge">
+              <button
+                type="button"
+                class="loyalty-reward-button"
+                :class="{active: applyLoyaltyDiscount}"
+                :disabled="!canApplyLoyaltyDiscount"
+                :aria-pressed="applyLoyaltyDiscount"
+                @click="applyLoyaltyDiscount = !applyLoyaltyDiscount">
+                {{selectedCustomer ? `${selectedCustomer.points} points · 5% reward` : '5% loyalty reward'}}
+                <span v-if="selectedCustomer"> · {{selectedCustomer.points >= loyaltyRewardThreshold ? 'Eligible' : `${loyaltyRewardThreshold - selectedCustomer.points} points to unlock`}}</span>
+                <span v-else> · Select a customer</span>
+                <span style="float:right;">{{applyLoyaltyDiscount ? 'Applied ✓' : 'Apply'}}</span>
+              </button>
             </div>
 
             <div class="order-items">
@@ -384,7 +437,7 @@
               <div v-for="row in order" :key="row.item.id" class="order-row">
                 <div class="order-info">
                   <div class="order-name">{{row.item.emoji}} {{row.item.name}}</div>
-                  <div class="order-price">AED {{row.item.price.toFixed(2)}} ea</div>
+                  <div class="order-price">{{row.item.is_service ? 'Service' : 'Product'}} · AED {{row.item.price.toFixed(2)}} ea</div>
                 </div>
                 <div class="qty-ctrl">
                   <button type="button" class="qty-btn" @click="decreaseQty(row.item.id)">−</button>
@@ -401,7 +454,7 @@
             <div class="order-summary">
               <div class="summary-row"><span class="summary-label">Subtotal</span><span>AED {{subtotal.toFixed(2)}}</span></div>
               <div v-if="loyaltyDiscount > 0" class="summary-row" style="color:var(--purple);">
-                <span class="summary-label" style="color:var(--purple);">Loyalty Discount (10%)</span>
+                <span class="summary-label" style="color:var(--purple);">Loyalty Discount (5%)</span>
                 <span>−AED {{loyaltyDiscount.toFixed(2)}}</span>
               </div>
               <div class="summary-row"><span class="summary-label">VAT (5%)</span><span>AED {{tax.toFixed(2)}}</span></div>
@@ -518,7 +571,7 @@
               </thead>
               <tbody>
                 <tr v-for="t in transactions" :key="t.id" :style="t.status === 'voided' ? 'opacity:0.5;' : ''">
-                  <td style="padding-left:20px;font-weight:bold;">#{{t.id.toString().padStart(5, '0')}}</td>
+                  <td style="padding-left:20px;font-weight:bold;">#{{t.id.toString().padStart(5, '0')}} <span v-if="t.is_demo" class="badge badge-amber" style="font-size:9px;padding:2px 5px;">DEMO</span></td>
                   <td>{{new Date(t.created_at).toLocaleString()}}</td>
                   <td>{{t.customer_name}}</td>
                   <td style="font-weight:600;">AED {{t.total.toFixed(2)}}</td>
@@ -526,10 +579,12 @@
                   <td><span class="badge" :class="t.status === 'voided' ? 'badge-red' : 'badge-green'">{{t.status.toUpperCase()}}</span></td>
                   <td>
                     <button type="button" class="btn-sm" style="margin-right:6px;" @click="viewTransaction(t)">View</button>
-                    <button type="button" class="btn-sm" style="border-color:var(--red);color:var(--red);" v-if="t.status !== 'voided'" @click="voidTransaction(t.id)">Void</button>
+                    <button type="button" class="btn-sm" style="border-color:var(--red);color:var(--red);" v-if="t.status !== 'voided' && !t.is_demo" @click="voidTransaction(t.id)">Void</button>
                   </td>
                 </tr>
-                <tr v-if="transactions.length === 0"><td colspan="7" style="text-align:center;padding:20px;color:var(--text3);">No transactions found.</td></tr>
+                <tr v-if="isLoadingTransactions"><td colspan="7" style="text-align:center;padding:20px;color:var(--text3);">Loading recent transactions…</td></tr>
+                <tr v-else-if="transactions.length === 0"><td colspan="7" style="text-align:center;padding:20px;color:var(--text3);">No transactions found.</td></tr>
+                <tr v-if="hasMoreTransactions && !isLoadingTransactions"><td colspan="7" style="text-align:center;padding:12px;"><button type="button" class="btn-sm" @click="fetchTransactions(true)">Load older transactions</button></td></tr>
               </tbody>
             </table>
           </div>
@@ -540,7 +595,7 @@
       <div v-if="tab==='menu' && userRole === 'manager'">
         <div class="card" style="margin-bottom:20px;">
           <div class="card-header">
-            <span class="card-title">Add Product to Catalog</span>
+            <span class="card-title">Add Product or Service</span>
           </div>
           <div style="padding:20px;">
             <form @submit.prevent="addNewProduct" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
@@ -557,10 +612,18 @@
                 <input v-model.trim="newItem.model" type="text" required class="search-input" placeholder="iPhone 16 Pro 256GB">
               </div>
               <div>
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Item Type</label>
+                <select :value="newItem.is_service ? 'service' : 'product'" @change="setCatalogItemType($event.target.value)" class="search-input">
+                  <option value="product">Product</option>
+                  <option value="service">Service</option>
+                </select>
+              </div>
+              <div>
                 <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Category</label>
-                <select v-model="newItem.category" required class="search-input">
+                <select v-model="newItem.category" required class="search-input" :disabled="newItem.is_service">
                   <option value="">Select category</option>
                   <option v-for="category in productCategories" :key="category" :value="category">{{category}}</option>
+                  <option v-if="newItem.is_service" value="Services">Services</option>
                 </select>
               </div>
               <div>
@@ -575,24 +638,33 @@
                 <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Color</label>
                 <input v-model.trim="newItem.color" type="text" class="search-input" placeholder="Titanium Gray">
               </div>
-              <div>
+              <div v-if="!newItem.is_service">
                 <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Current Stock</label>
                 <input v-model.number="newItem.stock" type="number" min="0" step="1" required class="search-input" placeholder="8">
               </div>
-              <div>
+              <div v-if="!newItem.is_service">
                 <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Reorder Level</label>
                 <input v-model.number="newItem.min_stock" type="number" min="0" step="1" required class="search-input" placeholder="2">
               </div>
-              <div>
+              <div v-if="!newItem.is_service">
                 <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Target Stock</label>
                 <input v-model.number="newItem.max_stock" type="number" min="1" step="1" required class="search-input" placeholder="16">
               </div>
-              <div>
-                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Product Image (optional)</label>
-                <input @change="handleImageUpload" type="file" accept="image/*" class="search-input" style="padding:6px;">
+              <div style="grid-column:span 2;display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);gap:16px;align-items:start;">
+                <div>
+                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Product Image (optional)</label>
+                  <input @change="handleImageUpload" type="file" accept="image/*" class="search-input" style="padding:6px;">
+                  <div style="font-size:11px;color:var(--text3);margin-top:4px;">A selected POS icon takes priority over an image.</div>
+                </div>
+                <div>
+                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">POS Icon</label>
+                  <div class="icon-picker" role="group" aria-label="Choose POS icon">
+                    <button v-for="icon in productIcons" :key="icon" type="button" class="icon-choice" :class="{selected: newItem.emoji === icon}" :aria-pressed="newItem.emoji === icon" @click="newItem.emoji = icon">{{icon}}</button>
+                  </div>
+                </div>
               </div>
               <div style="grid-column:span 2;text-align:right;">
-                <button type="submit" class="complete-btn" style="width:auto;padding:10px 20px;">Add Product</button>
+                <button type="submit" class="complete-btn" style="width:auto;padding:10px 20px;">Add {{newItem.is_service ? 'Service' : 'Product'}}</button>
               </div>
             </form>
           </div>
@@ -601,7 +673,7 @@
         <div class="card">
           <div class="card-header">
             <span class="card-title">Product Catalog</span>
-            <span class="badge badge-accent">{{menuItems.length}} products</span>
+            <span class="badge badge-accent">{{menuItems.filter(item => !item.is_service).length}} products · {{menuItems.filter(item => item.is_service).length}} services</span>
           </div>
           <div style="padding:20px;">
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;">
@@ -609,8 +681,8 @@
                 <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px;">
                   <div>
                     <div style="font-weight:600;font-size:14px;margin-bottom:4px;">{{item.emoji}} {{item.brand}} {{item.name}}</div>
-                    <div style="font-size:12px;color:var(--text3);">{{item.category}} • AED {{item.price.toFixed(2)}}</div>
-                    <div style="font-size:12px;color:var(--text2);margin-top:4px;">SKU {{item.sku}} • {{item.stock}} in stock</div>
+                    <div style="font-size:12px;color:var(--text3);">{{item.is_service ? 'Service' : item.category}} • AED {{item.price.toFixed(2)}}</div>
+                    <div style="font-size:12px;color:var(--text2);margin-top:4px;">SKU {{item.sku}}<span v-if="!item.is_service"> • {{item.stock}} in stock</span></div>
                   </div>
                   <div style="display:flex;gap:8px;align-items:center;">
                     <button type="button" @click="deleteProduct(item)" style="background:none;border:none;cursor:pointer;color:var(--red);font-size:18px;padding:0;" title="Remove product">×</button>
@@ -716,9 +788,9 @@
             <div class="stat-sub">Registered profiles</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Elite Members</div>
-            <div class="stat-val" style="color:var(--purple);">{{customers.filter(c=>c.points>=50).length}}</div>
-            <div class="stat-sub">50+ pts — 10% discount</div>
+            <div class="stat-label">Reward Eligible</div>
+            <div class="stat-val" style="color:var(--purple);">{{customers.filter(c=>c.points>=loyaltyRewardThreshold).length}}</div>
+            <div class="stat-sub">{{loyaltyRewardThreshold}} pts — optional 5% discount</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Points Issued</div>
@@ -735,7 +807,7 @@
         <div class="card">
           <div class="card-header">
             <span class="card-title">Customer Directory</span>
-            <span class="badge badge-blue">1 point per AED 10 spent</span>
+            <span class="badge badge-blue">1 point per AED 50 spent</span>
           </div>
           <div style="padding:16px 20px 0;">
             <input class="search-input" v-model="custSearch" placeholder="Search by name or email..." />
@@ -763,14 +835,14 @@
                   <td style="color:var(--text2);">{{c.email}}</td>
                   <td>
                     <div style="display:flex;align-items:center;gap:8px;">
-                      <div class="points-bar"><div class="points-fill" :style="{width:Math.min(100,(c.points/100)*100)+'%'}"></div></div>
+                      <div class="points-bar"><div class="points-fill" :style="{width:Math.min(100,(c.points/loyaltyRewardThreshold)*100)+'%'}"></div></div>
                       <span style="font-weight:700;color:var(--purple);">{{c.points}}</span>
                     </div>
                   </td>
                   <td style="font-weight:600;">AED {{c.totalSpent.toFixed(2)}}</td>
                   <td>
-                    <span class="badge" :class="c.points>=50?'badge-purple':(c.points>=20?'badge-blue':'badge-amber')">
-                      {{c.points>=50?'Elite':c.points>=20?'Regular':'New'}}
+                    <span class="badge" :class="c.points>=loyaltyRewardThreshold?'badge-purple':'badge-blue'">
+                      {{c.points}} points
                     </span>
                   </td>
                   <td style="color:var(--text2);">{{c.visits}}</td>
@@ -860,7 +932,7 @@
         <span>AED {{(row.item.price * row.qty).toFixed(2)}}</span>
       </div>
       <div v-if="lastDiscount > 0" class="receipt-row" style="color:var(--purple);">
-        <span>Loyalty Discount (10%)</span><span>−AED {{lastDiscount.toFixed(2)}}</span>
+        <span>Loyalty Discount (5%)</span><span>−AED {{lastDiscount.toFixed(2)}}</span>
       </div>
       <div class="receipt-row"><span>VAT (5%)</span><span>AED {{lastTax.toFixed(2)}}</span></div>
       <div class="receipt-total">
@@ -868,7 +940,7 @@
         <span style="color:var(--accent2);">AED {{lastTotal.toFixed(2)}}</span>
       </div>
       <div v-if="lastCustomerName" style="background:var(--purple-bg);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;font-size:13px;color:var(--purple);text-align:center;">
-        ⭐ <strong>{{lastCustomerName}}</strong> earned {{Math.floor(lastTotal/10)}} points this visit!
+        ⭐ <strong>{{lastCustomerName}}</strong> earned {{lastEarnedPoints}} points this visit!
       </div>
       <button type="button" class="modal-btn" @click="showReceipt=false">Close Receipt</button>
     </div>
@@ -881,6 +953,7 @@
       <div class="modal-sub">{{new Date(selectedTransaction.created_at).toLocaleString()}} • {{selectedTransaction.payment_method}}</div>
 
       <div style="border-top:1px solid var(--border);margin-bottom:12px;"></div>
+      <div v-if="isLoadingTransactionDetails" style="padding:18px;text-align:center;color:var(--text3);">Loading transaction details…</div>
       <div v-for="(item, i) in selectedTransaction.items" :key="i" class="receipt-row">
         <span>{{item.name}} ×{{item.qty}}</span>
         <span>AED {{(item.price * item.qty).toFixed(2)}}</span>
@@ -894,7 +967,7 @@
 
       <div style="display:flex;gap:10px;margin-top:20px;">
         <button type="button" class="modal-btn" @click="selectedTransaction=null" style="flex:1;">Close</button>
-        <button type="button" v-if="selectedTransaction.status !== 'voided'" class="modal-btn" @click="voidTransaction(selectedTransaction.id); selectedTransaction=null;" style="flex:1;background:var(--red);">Void & Refund</button>
+        <button type="button" v-if="selectedTransaction.status !== 'voided' && !selectedTransaction.is_demo" class="modal-btn" @click="voidTransaction(selectedTransaction.id); selectedTransaction=null;" style="flex:1;background:var(--red);">Void & Refund</button>
       </div>
     </div>
   </div>
@@ -965,8 +1038,11 @@ createApp({
     const tab = ref('pos');
     const sidebarHidden = ref(false);
     const activeCat = ref('All');
+    const posType = ref('products');
     const posSearch = ref('');
     const selectedCustomerId = ref('');
+    const customerDropdownOpen = ref(false);
+    const applyLoyaltyDiscount = ref(false);
     const custSearch = ref('');
     const order = ref([]);
     const toast = ref('');
@@ -980,6 +1056,7 @@ createApp({
     const lastTotal = ref(0);
     const lastCustomerName = ref('');
     const lastOrderId = ref(0);
+    const lastEarnedPoints = ref(0);
     const lastPaymentMethod = ref('');
     const currentTime = ref('');
     let chartInstance = null;
@@ -1005,6 +1082,10 @@ createApp({
     const paymentMethod = ref('Cash');
     const transactions = ref([]);
     const selectedTransaction = ref(null);
+    const isLoadingTransactions = ref(false);
+    const hasMoreTransactions = ref(true);
+    const transactionOffset = ref(0);
+    const isLoadingTransactionDetails = ref(false);
 
     // User Management
     const users = ref([]);
@@ -1078,6 +1159,8 @@ createApp({
       max_stock: 10,
       color: '',
       storage: '',
+      emoji: '',
+      is_service: false,
       imageFile: null,
     });
 
@@ -1094,6 +1177,8 @@ createApp({
 
     // Start with an empty inventory; we will fill this from the Backend
     const inventory = ref([]);
+    const loyaltyRewardThreshold = 500;
+    const productIcons = ['📱', '📟', '⌚', '🎧', '🔌', '📦', '🛠️', '🔋'];
 
     // --- SUPABASE DATA ---
     const fetchInventory = async () => {
@@ -1104,15 +1189,18 @@ createApp({
           .select('*')
           .order('name');
         if (error) throw error;
-        inventory.value = data.map(i => ({
+        const items = data.map(i => ({
           ...i,
           price: Number(i.price),
           stock: Number(i.stock),
           min_stock: Number(i.min_stock),
           max_stock: Number(i.max_stock),
-          emoji: getProductEmoji(i.category, i.brand)
+          is_service: Boolean(i.is_service),
+          hasCustomEmoji: Boolean(i.emoji),
+          emoji: i.emoji || getProductEmoji(i.category, i.brand)
         }));
-        menuItems.value = inventory.value;
+        inventory.value = items.filter(item => !item.is_service);
+        menuItems.value = items;
       } catch (error) {
         console.error('Inventory query failed:', error);
         showToast(`Could not load inventory: ${error.message}`);
@@ -1178,30 +1266,38 @@ createApp({
       }
     };
 
-    async function fetchTransactions() {
+    async function fetchTransactions(loadMore = false) {
       if (!supabaseClient) return;
+      if (isLoadingTransactions.value) return;
+      if (!loadMore) {
+        transactionOffset.value = 0;
+        hasMoreTransactions.value = true;
+        transactions.value = [];
+      }
+      isLoadingTransactions.value = true;
       try {
         const { data, error } = await supabaseClient
           .from('orders')
-          .select('*,customers(name),order_items(quantity,price,menu_item_id,menu_items(name))')
+          .select('id,created_at,total_amount,tax,discount,customer_id,payment_method,status,is_demo,customers(name)')
           .order('created_at', { ascending: false })
-          .limit(500);
+          .range(transactionOffset.value, transactionOffset.value + 99);
         if (error) throw error;
-        transactions.value = data.map(orderRow => ({
+        const rows = data.map(orderRow => ({
           ...orderRow,
           total: Number(orderRow.total_amount),
           tax: Number(orderRow.tax),
           discount: Number(orderRow.discount),
-          customer_name: orderRow.customers?.name || 'Walk-in',
-          items: (orderRow.order_items || []).map(item => ({
-            name: item.menu_items?.name || 'Removed product',
-            qty: Number(item.quantity),
-            price: Number(item.price)
-          }))
+          customer_name: orderRow.customers?.name || 'Walk-in'
         }));
+        transactions.value = loadMore ? [...transactions.value, ...rows] : rows;
+        transactionOffset.value = transactions.value.length;
+        hasMoreTransactions.value = rows.length === 100;
       } catch (error) {
+        if (!loadMore) hasMoreTransactions.value = false;
         console.error('Transaction query failed:', error);
         showToast(`Could not load transactions: ${error.message}`);
+      } finally {
+        isLoadingTransactions.value = false;
       }
     }
 
@@ -1211,7 +1307,8 @@ createApp({
         Tablets: '📟',
         Wearables: '⌚',
         Audio: '🎧',
-        Accessories: '🔌'
+        Accessories: '🔌',
+        Services: '🛠️'
       };
       return categoryIcons[category] || (brand === 'Apple' ? '📱' : '📦');
     }
@@ -1253,7 +1350,29 @@ createApp({
         showToast(`Could not void transaction: ${error.message}`);
       }
     }
-    function viewTransaction(t) { selectedTransaction.value = t; }
+    async function viewTransaction(t) {
+      selectedTransaction.value = { ...t, items: [] };
+      isLoadingTransactionDetails.value = true;
+      try {
+        const { data, error } = await supabaseClient
+          .from('order_items')
+          .select('quantity,price,menu_items(name)')
+          .eq('order_id', t.id);
+        if (error) throw error;
+        if (selectedTransaction.value?.id === t.id) {
+          selectedTransaction.value.items = (data || []).map(item => ({
+            name: item.menu_items?.name || 'Removed product',
+            qty: Number(item.quantity),
+            price: Number(item.price)
+          }));
+        }
+      } catch (error) {
+        console.error('Transaction details query failed:', error);
+        showToast(`Could not load transaction details: ${error.message}`);
+      } finally {
+        isLoadingTransactionDetails.value = false;
+      }
+    }
 
     async function completeSale() {
       if (order.value.length === 0 || isCompletingSale.value) return;
@@ -1262,7 +1381,8 @@ createApp({
         const { data: result, error } = await supabaseClient.rpc('complete_sale', {
           p_items: order.value.map(row => ({ item_id: row.item.id, qty: row.qty })),
           p_customer_id: selectedCustomerId.value || null,
-          p_payment_method: paymentMethod.value
+          p_payment_method: paymentMethod.value,
+          p_apply_loyalty_discount: applyLoyaltyDiscount.value
         });
         if (error) throw error;
         lastOrder.value = result.items.map(line => {
@@ -1273,7 +1393,8 @@ createApp({
               id: line.item_id,
               name: line.name,
               price: Number(line.price),
-              emoji: product?.emoji || '📦'
+              emoji: product?.emoji || '📦',
+              is_service: Boolean(product?.is_service)
             },
             qty: Number(line.qty)
           };
@@ -1282,13 +1403,17 @@ createApp({
         lastTax.value = Number(result.tax);
         lastTotal.value = Number(result.total);
         lastOrderId.value = result.order_id;
+        lastEarnedPoints.value = Number(result.points_earned || 0);
         lastPaymentMethod.value = paymentMethod.value;
         lastCustomerName.value = selectedCustomer.value?.name || '';
+        const hasProducts = order.value.some(row => !row.item.is_service);
         showReceipt.value = true;
         completedSales.value++;
         order.value = [];
         selectedCustomerId.value = '';
-        showToast('Sale recorded and stock deducted.');
+        customerSearch.value = '';
+        applyLoyaltyDiscount.value = false;
+        showToast(hasProducts ? 'Sale recorded and stock deducted.' : 'Sale recorded.');
         await Promise.all([fetchInventory(), fetchCustomers(), fetchSalesData()]);
       } catch (error) {
         console.error('Checkout failed:', error);
@@ -1307,15 +1432,18 @@ createApp({
     const inventorySearch = ref('');
     const productCategories = ['Smartphones', 'Tablets', 'Wearables', 'Audio', 'Accessories', 'Other'];
 
-    const categories = computed(() => ['All', ...new Set(menuItems.value.map(i => i.category))]);
+    const categories = computed(() => ['All', ...new Set(menuItems.value
+      .filter(item => item.is_service === (posType.value === 'services'))
+      .map(item => item.category))]);
     const filteredMenuItems = computed(() => {
       const query = posSearch.value.trim().toLowerCase();
       return menuItems.value.filter(item => {
+        const typeMatches = item.is_service === (posType.value === 'services');
         const categoryMatches = activeCat.value === 'All' || item.category === activeCat.value;
         const searchMatches = !query || [
           item.name, item.sku, item.brand, item.model, item.category, item.storage, item.color
         ].some(value => (value || '').toLowerCase().includes(query));
-        return categoryMatches && searchMatches;
+        return typeMatches && categoryMatches && searchMatches;
       });
     });
     const selectedCustomer = computed(() => customers.value.find(c => c.id == selectedCustomerId.value) || null);
@@ -1348,15 +1476,54 @@ createApp({
     });
 
     const subtotal = computed(() => order.value.reduce((sum, r) => sum + r.item.price * r.qty, 0));
-    const loyaltyDiscount = computed(() => (selectedCustomer.value && selectedCustomer.value.points >= 50) ? subtotal.value * 0.1 : 0);
+    const canApplyLoyaltyDiscount = computed(() =>
+      Boolean(selectedCustomer.value &&
+      selectedCustomer.value.points >= loyaltyRewardThreshold &&
+      subtotal.value > 0)
+    );
+    const loyaltyDiscount = computed(() =>
+      applyLoyaltyDiscount.value && canApplyLoyaltyDiscount.value ? subtotal.value * 0.05 : 0
+    );
     const tax = computed(() => (subtotal.value - loyaltyDiscount.value) * 0.05);
     const total = computed(() => subtotal.value - loyaltyDiscount.value + tax.value);
     const totalItems = computed(() => order.value.reduce((s, r) => s + r.qty, 0));
+
+    function setPOSItemType(type) {
+      posType.value = type;
+      activeCat.value = 'All';
+    }
+
+    function selectPOSCustomer(customer) {
+      selectedCustomerId.value = customer ? customer.id : '';
+      customerSearch.value = customer ? customer.name : '';
+      customerDropdownOpen.value = false;
+      applyLoyaltyDiscount.value = false;
+    }
+
+    function closeCustomerDropdown() {
+      setTimeout(() => {
+        customerDropdownOpen.value = false;
+      }, 150);
+    }
+
+    function setCatalogItemType(type) {
+      newItem.value.is_service = type === 'service';
+      newItem.value.category = newItem.value.is_service ? 'Services' : '';
+      if (newItem.value.is_service) {
+        newItem.value.stock = 0;
+        newItem.value.min_stock = 0;
+        newItem.value.max_stock = 0;
+      } else {
+        newItem.value.min_stock = 2;
+        newItem.value.max_stock = 10;
+      }
+    }
 
     const lowStockCount = computed(() => inventory.value.filter(i => i.stock <= i.min_stock).length);
     const criticalCount = computed(() => inventory.value.filter(i => i.stock === 0).length);
 
     function canOrder(item, additionalQty = 1) {
+      if (item.is_service) return true;
       const currentInCart = order.value.find(r => r.item.id === item.id)?.qty || 0;
       return item.stock >= currentInCart + additionalQty;
     }
@@ -1387,10 +1554,11 @@ createApp({
         showToast("Enter the SKU, brand, model, category, and a valid price.");
         return;
       }
-      if (!Number.isInteger(newItem.value.stock) || newItem.value.stock < 0 ||
+      if (!newItem.value.is_service &&
+          (!Number.isInteger(newItem.value.stock) || newItem.value.stock < 0 ||
           !Number.isInteger(newItem.value.min_stock) || newItem.value.min_stock < 0 ||
           !Number.isInteger(newItem.value.max_stock) || newItem.value.max_stock < 1 ||
-          newItem.value.min_stock > newItem.value.max_stock) {
+          newItem.value.min_stock > newItem.value.max_stock)) {
         showToast("Stock and reorder levels must be whole units; target stock must be at least the reorder level.");
         return;
       }
@@ -1398,7 +1566,7 @@ createApp({
       try {
         let imagePath = null;
         let imageUrl = null;
-        if (newItem.value.imageFile) {
+        if (newItem.value.imageFile && !newItem.value.emoji) {
           const file = newItem.value.imageFile;
           if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
             showToast('Choose an image smaller than 5 MB.');
@@ -1422,6 +1590,8 @@ createApp({
           stock: newItem.value.stock,
           min_stock: newItem.value.min_stock,
           max_stock: newItem.value.max_stock,
+          emoji: newItem.value.emoji || null,
+          is_service: newItem.value.is_service,
           color: newItem.value.color,
           storage: newItem.value.storage,
           image_path: imagePath,
@@ -1434,10 +1604,11 @@ createApp({
           }
           throw error;
         }
-        showToast('Product added to the catalog.');
+        showToast(`${newItem.value.is_service ? 'Service' : 'Product'} added to the catalog.`);
         newItem.value = {
           sku: '', brand: '', model: '', price: null, category: '',
-          stock: 0, min_stock: 2, max_stock: 10, color: '', storage: '', imageFile: null
+          stock: 0, min_stock: 2, max_stock: 10, color: '', storage: '',
+          emoji: '', is_service: false, imageFile: null
         };
         await fetchInventory();
       } catch (error) {
@@ -1619,16 +1790,16 @@ createApp({
       // Loyalty Engagement (pie chart)
       const loyaltyCanvas = document.getElementById('chart-loyalty');
       if (loyaltyCanvas && customers.value.length > 0) {
-        const eliteCount = customers.value.filter(c => c.points >= 50).length;
-        const regularCount = customers.value.filter(c => c.points >= 30 && c.points < 50).length;
-        const newCount = customers.value.filter(c => c.points < 30).length;
+        const eligibleCount = customers.value.filter(c => c.points >= loyaltyRewardThreshold).length;
+        const buildingCount = customers.value.filter(c => c.points >= 100 && c.points < loyaltyRewardThreshold).length;
+        const startingCount = customers.value.filter(c => c.points < 100).length;
 
         miniChartInstances.loyalty = new Chart(loyaltyCanvas, {
           type: 'doughnut',
           data: {
-            labels: ['Elite (50+)', 'Regular (30-49)', 'New (<30)'],
+            labels: [`Reward eligible (${loyaltyRewardThreshold}+)`, 'Building points (100-499)', 'Getting started (<100)'],
             datasets: [{
-              data: [eliteCount, regularCount, newCount],
+              data: [eligibleCount, buildingCount, startingCount],
               backgroundColor: ['#7c3aed', '#06b6d4', '#f59e0b'],
               borderColor: '#ffffff',
               borderWidth: 2
@@ -1862,12 +2033,14 @@ createApp({
     });
 
     return {
-      tab, sidebarHidden, activeCat, posSearch, order, selectedCustomerId, custSearch, inventory, menuItems, customers,
+      tab, sidebarHidden, activeCat, posType, posSearch, order, selectedCustomerId, customerDropdownOpen, selectPOSCustomer,
+      applyLoyaltyDiscount, canApplyLoyaltyDiscount, loyaltyRewardThreshold, productIcons, setPOSItemType,
+      custSearch, inventory, menuItems, customers, closeCustomerDropdown,
       categories, filteredMenuItems, filteredCustomers, filteredPOSCustomers, selectedCustomer, subtotal, loyaltyDiscount,
       tax, total, totalItems, lowStockCount, criticalCount, completedSales, todaySales, isCompletingSale,
-      toast, showReceipt, lastOrder, lastDiscount, lastTax, lastTotal, lastCustomerName, lastOrderId, lastPaymentMethod, currentTime,
-      paymentMethod, transactions, selectedTransaction, fetchTransactions, voidTransaction, viewTransaction,
-      newItem, addNewProduct, productCategories,
+      toast, showReceipt, lastOrder, lastDiscount, lastTax, lastTotal, lastCustomerName, lastOrderId, lastEarnedPoints, lastPaymentMethod, currentTime,
+      paymentMethod, transactions, selectedTransaction, isLoadingTransactions, hasMoreTransactions, isLoadingTransactionDetails, fetchTransactions, voidTransaction, viewTransaction,
+      newItem, addNewProduct, productCategories, setCatalogItemType,
       customerSearch, showNewCustomerForm, newCustomer, addNewCustomer,
       inventorySearch, filteredInventory,
       addToOrder, increaseQty, decreaseQty, removeFromOrder, completeSale, downloadCSV, downloadSalesCSV,

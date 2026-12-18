@@ -27,6 +27,8 @@ The browser uses only the Supabase project URL and public anon/publishable key. 
 
    Existing accounts linked in `app_users` are migrated by the schema script. Do not assign a role to an account unless it should have access to the shop.
 
+4. To populate a presentation environment with fictional activity for the past 30 days, run [`supabase/demo_seed.sql`](./supabase/demo_seed.sql) in SQL Editor after the schema. It creates randomized demo orders and customers, marks sample bills as **DEMO**, and does not change stock. Re-running it replaces the previous demo orders. Do not run it in a live shop database.
+
 ## Cloudflare Pages deployment
 
 1. Connect the `mobwiz07-creator/MobWiz` repository and deploy the `main` branch as a Pages site.
@@ -56,4 +58,4 @@ Serve the `dist` folder with any static file server. Do not open `index.html` di
 - Historical data from a local SQLite file or an external Render disk is not automatically imported. Product images need to be uploaded again if they existed only on a previous server disk.
 - Managers can create and edit products, manage stock, view transactions and analytics, and view account roles. Password creation and resets are performed in Supabase Authentication; the browser is intentionally not given permission to administer other users' credentials.
 - Product deletion is blocked when transaction history references it. Set its stock to zero instead.
-- Prices and receipts use AED; checkout applies 5% VAT and the existing 10% loyalty discount at 50 points.
+- Prices and receipts use AED; checkout applies 5% VAT. Customers earn 1 point per AED 50 spent, and staff can choose to apply a 5% reward discount after a customer reaches 500 points.
