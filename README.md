@@ -29,7 +29,7 @@ The browser uses only the Supabase project URL and public anon/publishable key. 
 
 4. To populate a presentation environment with fictional activity for the past 30 days, run [`supabase/demo_seed.sql`](./supabase/demo_seed.sql) in SQL Editor after the latest schema. It creates randomized demo orders and customers, marks sample bills as **DEMO**, and does not change stock. Re-running it replaces the previous demo orders. Do not run it in a live shop database.
 
-On an existing project, rerun the latest [`supabase/schema.sql`](./supabase/schema.sql) before seeding. It adds the `is_demo` and service fields and updates the checkout RPC; running only the demo seed does not update checkout behavior.
+On an existing project, rerun the latest [`supabase/schema.sql`](./supabase/schema.sql) before seeding. It adds the service, procurement-cost, gross-sales, and profit fields and updates the checkout and void RPCs; running only the demo seed does not update checkout behavior.
 
 ## Cloudflare Pages deployment
 
@@ -59,5 +59,7 @@ Serve the `dist` folder with any static file server. Do not open `index.html` di
 - Running the schema preserves existing Supabase products and sales; it adds missing sample mobile-shop items without duplicating matching SKUs. Review and remove any obsolete restaurant products in the product catalog after confirming they have no transaction history.
 - Historical data from a local SQLite file or an external Render disk is not automatically imported. Product images need to be uploaded again if they existed only on a previous server disk.
 - Managers can create and edit products, manage stock, view transactions and analytics, and view account roles. Password creation and resets are performed in Supabase Authentication; the browser is intentionally not given permission to administer other users' credentials.
+- Managers enter procurement/delivery costs and sale prices in Inventory or the product/service catalogs; costs are not displayed in the POS checkout. Each completed order snapshots item costs so later catalog changes do not rewrite historical profit. Gross sales are after discounts and before VAT; gross profit subtracts the captured procurement costs.
+- Existing orders without cost records are backfilled using the known sample-product costs where available; other legacy items use zero cost, so their historical profit may be overstated until the appropriate costs are known. Check and update those historical figures before using them for accounting.
 - Product deletion is blocked when transaction history references it. Set its stock to zero instead.
 - Prices and receipts use AED; checkout applies 5% VAT. Customers earn 1 point per AED 50 spent, and staff can choose to apply a 5% reward discount after a customer reaches 500 points.

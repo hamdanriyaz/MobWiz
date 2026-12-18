@@ -205,6 +205,7 @@
   }
   @media (max-width: 700px) {
     .content { padding: 12px; }
+    .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .topbar { padding: 0 12px; gap: 10px; }
     .pos-layout { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 100%; }
     .pos-layout > div:first-child { min-height: 55vh; }
@@ -281,7 +282,7 @@
     </nav>
     <div class="sidebar-footer">
       <span class="status-dot"></span>System operational
-      <div style="margin-top:4px;">Today: <strong>AED {{todaySales.toFixed(2)}}</strong></div>
+      <div style="margin-top:4px;">Gross sales today: <strong>AED {{todaySales.toFixed(2)}}</strong></div>
       <button type="button" @click="handleLogout" class="btn-sm" style="margin-top:12px;width:100%;border-color:var(--red);color:var(--red);">Log Out</button>
     </div>
   </aside>
@@ -516,7 +517,6 @@
             <div class="stat-sub">This session</div>
           </div>
         </div>
-
         <div class="card" style="margin-bottom:20px;">
           <div class="card-header">
             <span class="card-title">Product Stock</span>
@@ -541,6 +541,14 @@
                 <span class="badge" :class="stockBadgeClass(item)">{{stockLabel(item)}}</span>
                 </div>
               <div style="font-size:12px;color:var(--text2);">{{item.brand}} <span v-if="item.storage">• {{item.storage}}</span> <span v-if="item.color">• {{item.color}}</span></div>
+              <div v-if="pricingEdits[item.id]" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+                <label style="font-size:11px;color:var(--text3);">Procurement cost (AED)
+                  <input v-model.number="pricingEdits[item.id].cost_price" type="number" min="0" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
+                </label>
+                <label style="font-size:11px;color:var(--text3);">Sale price (AED)
+                  <input v-model.number="pricingEdits[item.id].price" type="number" min="0.01" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
+                </label>
+              </div>
               <div class="inv-stock">{{item.stock}} <span style="font-size:13px;font-weight:500;">units</span></div>
                 <div class="inv-bar-wrap">
                 <div class="inv-bar" :class="barClass(item)" :style="{width: Math.min(100, (item.stock / Math.max(1, item.max_stock)) * 100) + '%'}"></div>
@@ -549,7 +557,8 @@
                 <span class="inv-pct">Reorder at {{item.min_stock}}</span>
                 <span class="inv-pct">Target: {{item.max_stock}}</span>
                 </div>
-              <div style="display:flex;gap:6px;margin-top:12px;">
+              <button type="button" @click="saveItemPricing(item)" class="btn-sm" style="width:100%;margin-top:12px;background:var(--green);color:white;border-color:var(--green);">Save Prices</button>
+              <div style="display:flex;gap:6px;margin-top:6px;">
                 <button type="button" @click="openEditProduct(item)" class="btn-sm" style="flex:1;background:var(--blue);color:white;border-color:var(--blue);">Update Stock</button>
                 <button type="button" @click="deleteProduct(item)" class="btn-sm" style="flex:1;border-color:var(--red);color:var(--red);">Remove</button>
                 </div>
@@ -575,6 +584,7 @@
                   <th>Date & Time</th>
                   <th>Customer</th>
                   <th>Amount</th>
+                  <th>Gross Sales / Profit</th>
                   <th>Method</th>
                   <th>Status</th>
                   <th>Action</th>
@@ -586,6 +596,7 @@
                   <td>{{new Date(t.created_at).toLocaleString()}}</td>
                   <td>{{t.customer_name}}</td>
                   <td style="font-weight:600;">AED {{t.total.toFixed(2)}}</td>
+                  <td><div>AED {{t.gross_sales.toFixed(2)}}</div><div style="font-size:11px;color:var(--green);">Profit AED {{t.gross_profit.toFixed(2)}}</div></td>
                   <td>{{t.payment_method}}</td>
                   <td><span class="badge" :class="t.status === 'voided' ? 'badge-red' : 'badge-green'">{{t.status.toUpperCase()}}</span></td>
                   <td>
@@ -593,9 +604,9 @@
                     <button type="button" class="btn-sm" style="border-color:var(--red);color:var(--red);" v-if="t.status !== 'voided' && !t.is_demo" @click="voidTransaction(t.id)">Void</button>
                   </td>
                 </tr>
-                <tr v-if="isLoadingTransactions"><td colspan="7" style="text-align:center;padding:20px;color:var(--text3);">Loading recent transactions…</td></tr>
-                <tr v-else-if="transactions.length === 0"><td colspan="7" style="text-align:center;padding:20px;color:var(--text3);">No transactions found.</td></tr>
-                <tr v-if="hasMoreTransactions && !isLoadingTransactions"><td colspan="7" style="text-align:center;padding:12px;"><button type="button" class="btn-sm" @click="fetchTransactions(true)">Load older transactions</button></td></tr>
+                <tr v-if="isLoadingTransactions"><td colspan="8" style="text-align:center;padding:20px;color:var(--text3);">Loading recent transactions…</td></tr>
+                <tr v-else-if="transactions.length === 0"><td colspan="8" style="text-align:center;padding:20px;color:var(--text3);">No transactions found.</td></tr>
+                <tr v-if="hasMoreTransactions && !isLoadingTransactions"><td colspan="8" style="text-align:center;padding:12px;"><button type="button" class="btn-sm" @click="fetchTransactions(true)">Load older transactions</button></td></tr>
               </tbody>
             </table>
           </div>
@@ -632,6 +643,10 @@
               <div>
                 <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Price (AED)</label>
                 <input v-model.number="newItem.price" type="number" min="0.01" step="0.01" required class="search-input" placeholder="3499">
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Procurement Cost (AED)</label>
+                <input v-model.number="newItem.cost_price" type="number" min="0" step="0.01" required class="search-input" placeholder="2600">
               </div>
               <div>
                 <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Storage / Variant</label>
@@ -692,6 +707,15 @@
                   </div>
                 </div>
                 <div style="font-size:12px;color:var(--text2);">{{item.storage}} <span v-if="item.color">• {{item.color}}</span></div>
+                <div v-if="pricingEdits[item.id]" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+                  <label style="font-size:11px;color:var(--text3);">Procurement cost (AED)
+                    <input v-model.number="pricingEdits[item.id].cost_price" type="number" min="0" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
+                  </label>
+                  <label style="font-size:11px;color:var(--text3);">Sale price (AED)
+                    <input v-model.number="pricingEdits[item.id].price" type="number" min="0.01" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
+                  </label>
+                </div>
+                <button type="button" @click="saveItemPricing(item)" class="btn-sm" style="width:100%;margin-top:10px;">Save Procurement Cost & Sale Price</button>
               </div>
               <div v-if="productItems.length === 0" style="text-align:center;padding:24px;color:var(--text3);">No products in the catalog yet.</div>
             </div>
@@ -718,6 +742,10 @@
                 <div>
                   <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Price (AED)</label>
                   <input v-model.number="newService.price" type="number" min="0.01" step="0.01" required class="search-input" placeholder="15">
+                </div>
+                <div>
+                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Procurement / Delivery Cost (AED)</label>
+                  <input v-model.number="newService.cost_price" type="number" min="0" step="0.01" required class="search-input" placeholder="5">
                 </div>
                 <div>
                   <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">POS Icon</label>
@@ -748,6 +776,15 @@
                     </div>
                     <button type="button" @click="deleteProduct(item)" class="btn-sm" style="border-color:var(--red);color:var(--red);" title="Remove service">Remove</button>
                   </div>
+                  <div v-if="pricingEdits[item.id]" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+                    <label style="font-size:11px;color:var(--text3);">Delivery cost (AED)
+                      <input v-model.number="pricingEdits[item.id].cost_price" type="number" min="0" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
+                    </label>
+                    <label style="font-size:11px;color:var(--text3);">Sale price (AED)
+                      <input v-model.number="pricingEdits[item.id].price" type="number" min="0.01" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
+                    </label>
+                  </div>
+                  <button type="button" @click="saveItemPricing(item)" class="btn-sm" style="width:100%;margin-top:10px;">Save Service Cost & Price</button>
                 </div>
               </div>
               <div v-if="serviceItems.length === 0" style="text-align:center;padding:24px;color:var(--text3);">No services in the catalog yet. Run the latest Supabase schema to add the sample services.</div>
@@ -759,19 +796,29 @@
       <div v-if="tab==='analytics' && userRole === 'manager'">
         <div class="stats-row">
           <div class="stat-card">
-            <div class="stat-label">Today's Revenue</div>
+            <div class="stat-label">Today's Gross Sales</div>
             <div class="stat-val">AED {{todaySales.toFixed(0)}}</div>
             <div class="stat-sub">Recorded sales today</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Avg Order Value</div>
-            <div class="stat-val">AED {{salesData.length > 0 ? (salesData[salesData.length-1].sales / Math.max(1, salesData[salesData.length-1].transactions)).toFixed(2) : '0.00'}}</div>
-            <div class="stat-sub">Per transaction</div>
+            <div class="stat-label">Today's Gross Profit</div>
+            <div class="stat-val">AED {{todayProfit.toFixed(0)}}</div>
+            <div class="stat-sub">Gross sales less captured costs</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Revenue (365 Days)</div>
+            <div class="stat-label">Avg Gross Sale</div>
+            <div class="stat-val">AED {{salesData.length > 0 ? (salesData[salesData.length-1].sales / Math.max(1, salesData[salesData.length-1].transactions)).toFixed(2) : '0.00'}}</div>
+            <div class="stat-sub">Per transaction (ex VAT)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Gross Sales (365 Days)</div>
             <div class="stat-val">AED {{salesData.reduce((sum, day) => sum + day.sales, 0).toFixed(0)}}</div>
-            <div class="stat-sub">Recorded daily sales</div>
+            <div class="stat-sub">Net of discounts, ex VAT</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Gross Profit (365 Days)</div>
+            <div class="stat-val">AED {{salesData.reduce((sum, day) => sum + day.profit, 0).toFixed(0)}}</div>
+            <div class="stat-sub">Gross sales less procurement costs</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Transactions (365 Days)</div>
@@ -780,9 +827,12 @@
           </div>
         </div>
 
+        <div style="font-size:12px;color:var(--text3);margin:-8px 0 16px;">
+          Gross sales exclude VAT and discounts are already deducted. Legacy transactions without captured procurement costs may show an overstated profit.
+        </div>
         <div class="card" style="margin-bottom:20px;">
           <div class="card-header">
-            <span class="card-title">Daily Revenue</span>
+            <span class="card-title">Gross Sales & Profit</span>
             <div style="display:flex; gap: 8px;">
               <button type="button" class="btn-sm" style="border-color: var(--blue); color: var(--blue);" @click="generateReport('daily')" :disabled="isGeneratingReport">
                 <span v-if="!isGeneratingReport">📸 Share Daily</span>
@@ -804,7 +854,7 @@
           <div class="card-header"><span class="card-title">Sales & Shop Insights</span></div>
           <div style="padding:20px;display:flex;flex-direction:column;gap:16px;">
             <div class="insight-card" style="border-left:3px solid var(--blue);">
-              <div class="insight-title">Daily Sales Trend (Last 30 Days)</div>
+              <div class="insight-title">Daily Gross Sales & Profit (Last 30 Days)</div>
               <div style="height:250px;position:relative;">
                 <canvas id="chart-daily"></canvas>
               </div>
@@ -824,7 +874,7 @@
               </div>
             </div>
             <div class="insight-card" style="border-left:3px solid var(--accent);">
-              <div class="insight-title">Monthly Revenue Analysis</div>
+              <div class="insight-title">Monthly Gross Sales & Profit</div>
               <div style="height:250px;position:relative;">
                 <canvas id="chart-monthly"></canvas>
               </div>
@@ -1019,6 +1069,8 @@
         <span>AED {{(item.price * item.qty).toFixed(2)}}</span>
       </div>
 
+      <div class="receipt-row"><span>Gross Sales (ex VAT)</span><span>AED {{selectedTransaction.gross_sales.toFixed(2)}}</span></div>
+      <div class="receipt-row" style="color:var(--green);"><span>Gross Profit</span><span>AED {{selectedTransaction.gross_profit.toFixed(2)}}</span></div>
       <div v-if="selectedTransaction.discount > 0" class="receipt-row" style="color:var(--purple);">
         <span>Discount</span><span>−AED {{selectedTransaction.discount.toFixed(2)}}</span>
       </div>
@@ -1039,9 +1091,15 @@
         <h1 style="font-family: 'Sora', sans-serif; font-size: 28px; margin-bottom: 8px;">{{reportData.title}}</h1>
         <p style="color: #6b7280; font-size: 16px;">Generated on {{reportData.date}}</p>
       </div>
-      <div style="text-align: right;">
-        <div style="font-size: 32px; font-weight: bold; color: #1d4ed8;">AED {{reportData.totalSales}}</div>
-        <div style="color: #6b7280; font-size: 14px;">Total Revenue</div>
+      <div style="display:flex;gap:24px;text-align:right;">
+        <div>
+          <div style="font-size: 32px; font-weight: bold; color: #1d4ed8;">AED {{reportData.totalSales}}</div>
+          <div style="color: #6b7280; font-size: 14px;">Gross Sales (ex VAT)</div>
+        </div>
+        <div>
+          <div style="font-size: 32px; font-weight: bold; color: #15803d;">AED {{reportData.grossProfit}}</div>
+          <div style="color: #6b7280; font-size: 14px;">Gross Profit</div>
+        </div>
       </div>
     </div>
 
@@ -1110,6 +1168,7 @@ createApp({
     const completedSales = ref(0);
     const isCompletingSale = ref(false);
     const todaySales = ref(0);
+    const todayProfit = ref(0);
     const lastOrder = ref([]);
     const lastDiscount = ref(0);
     const lastTax = ref(0);
@@ -1129,7 +1188,7 @@ createApp({
 
     // Report Generation
     const isGeneratingReport = ref(false);
-    const reportData = ref({ title: '', date: '', totalSales: '0', transactions: '0', avgOrder: '0', lowStock: 0, remarks: [] });
+    const reportData = ref({ title: '', date: '', totalSales: '0', grossProfit: '0', transactions: '0', avgOrder: '0', lowStock: 0, remarks: [] });
     let reportChartInstance = null;
 
     // Login State
@@ -1213,6 +1272,7 @@ createApp({
       brand: '',
       model: '',
       price: null,
+      cost_price: null,
       category: '',
       stock: 0,
       min_stock: 2,
@@ -1223,7 +1283,7 @@ createApp({
       is_service: false,
       imageFile: null,
     });
-    const newService = ref({ sku: '', name: '', price: 15, emoji: '🛠️' });
+    const newService = ref({ sku: '', name: '', price: 15, cost_price: 5, emoji: '🛠️' });
 
     // Customer search
     const customerSearch = ref('');
@@ -1238,6 +1298,7 @@ createApp({
 
     // Start with an empty inventory; we will fill this from the Backend
     const inventory = ref([]);
+    const pricingEdits = ref({});
     const loyaltyRewardThreshold = 500;
     const productIcons = ['📱', '📟', '⌚', '🎧', '🔌', '📦', '🛠️', '🔋'];
 
@@ -1253,6 +1314,7 @@ createApp({
         const items = data.map(i => ({
           ...i,
           price: Number(i.price),
+          cost_price: Number(i.cost_price || 0),
           stock: Number(i.stock),
           min_stock: Number(i.min_stock),
           max_stock: Number(i.max_stock),
@@ -1262,6 +1324,10 @@ createApp({
         }));
         inventory.value = items.filter(item => !item.is_service);
         menuItems.value = items;
+        pricingEdits.value = Object.fromEntries(items.map(item => [
+          item.id,
+          { price: item.price, cost_price: item.cost_price }
+        ]));
       } catch (error) {
         console.error('Inventory query failed:', error);
         showToast(`Could not load inventory: ${error.message}`);
@@ -1298,26 +1364,30 @@ createApp({
         analyticsLoading.value = true;
         const { data, error } = await supabaseClient
           .from('sales')
-          .select('date,daily_sales,transactions')
+          .select('date,daily_sales,daily_gross_sales,daily_profit,transactions')
           .order('date', { ascending: true })
           .limit(365);
         if (error) throw error;
         salesData.value = data.map(row => ({
           date: row.date,
-          sales: Number(row.daily_sales),
+          sales: Number(row.daily_gross_sales),
+          profit: Number(row.daily_profit),
+          total: Number(row.daily_sales),
           transactions: Number(row.transactions)
         }));
         const months = new Map();
         salesData.value.forEach(day => {
           const month = day.date.slice(0, 7);
-          const bucket = months.get(month) || { month, total_sales: 0, transactions: 0 };
+          const bucket = months.get(month) || { month, total_sales: 0, total_profit: 0, transactions: 0 };
           bucket.total_sales += day.sales;
+          bucket.total_profit += day.profit;
           bucket.transactions += day.transactions;
           months.set(month, bucket);
         });
         monthlyData.value = [...months.values()].sort((a, b) => b.month.localeCompare(a.month));
         const today = new Date().toISOString().slice(0, 10);
         todaySales.value = salesData.value.find(day => day.date === today)?.sales || 0;
+        todayProfit.value = salesData.value.find(day => day.date === today)?.profit || 0;
         initChart();
       } catch (error) {
         console.error('Sales query failed:', error);
@@ -1339,27 +1409,42 @@ createApp({
       try {
         let { data, error } = await supabaseClient
           .from('orders')
-          .select('id,created_at,total_amount,tax,discount,customer_id,payment_method,status,is_demo,customers(name)')
+          .select('id,created_at,total_amount,tax,discount,customer_id,payment_method,status,is_demo,gross_sales,gross_profit,customers(name)')
           .order('created_at', { ascending: false })
           .range(transactionOffset.value, transactionOffset.value + 99);
+        if (['42703', 'PGRST204'].includes(error?.code) &&
+            /gross_sales|gross_profit/i.test(String(error.message || ''))) {
+          const legacyPage = await supabaseClient
+            .from('orders')
+            .select('id,created_at,total_amount,tax,discount,customer_id,payment_method,status,is_demo,customers(name)')
+            .order('created_at', { ascending: false })
+            .range(transactionOffset.value, transactionOffset.value + 99);
+          data = legacyPage.data;
+          error = legacyPage.error;
+        }
         if (['42703', 'PGRST204'].includes(error?.code) && String(error.message || '').includes('is_demo')) {
           const legacyPage = await supabaseClient
             .from('orders')
             .select('id,created_at,total_amount,tax,discount,customer_id,payment_method,status,customers(name)')
             .order('created_at', { ascending: false })
             .range(transactionOffset.value, transactionOffset.value + 99);
-          if (legacyPage.error) throw legacyPage.error;
           data = legacyPage.data;
-          console.warn('Transaction demo labels require the latest Supabase schema.');
-          showToast('Transactions loaded. Apply the latest schema to enable demo labels and new POS features.');
+          error = legacyPage.error;
+          if (!error) {
+            console.warn('Transaction demo labels and profit fields require the latest Supabase schema.');
+            showToast('Transactions loaded. Apply the latest schema to show demo labels and profit.');
+          }
         } else if (error) {
           throw error;
         }
+        if (error) throw error;
         const rows = data.map(orderRow => ({
           ...orderRow,
           total: Number(orderRow.total_amount),
           tax: Number(orderRow.tax),
           discount: Number(orderRow.discount),
+          gross_sales: Number(orderRow.gross_sales ?? (Number(orderRow.total_amount) - Number(orderRow.tax))),
+          gross_profit: Number(orderRow.gross_profit || 0),
           is_demo: Boolean(orderRow.is_demo),
           customer_name: orderRow.customers?.name || 'Walk-in'
         }));
@@ -1393,9 +1478,9 @@ createApp({
 
     function downloadCSV() {
       const rows = [
-        ['SKU', 'Name', 'Brand', 'Model', 'Category', 'Price AED', 'Stock', 'Reorder Level', 'Target Stock', 'Storage', 'Color'],
+        ['SKU', 'Name', 'Brand', 'Model', 'Category', 'Sale Price AED', 'Procurement Cost AED', 'Stock', 'Reorder Level', 'Target Stock', 'Storage', 'Color'],
         ...inventory.value.map(item => [
-          item.sku, item.name, item.brand, item.model, item.category, item.price,
+          item.sku, item.name, item.brand, item.model, item.category, item.price, item.cost_price,
           item.stock, item.min_stock, item.max_stock, item.storage, item.color
         ])
       ];
@@ -1405,8 +1490,8 @@ createApp({
 
     function downloadSalesCSV() {
       const rows = [
-        ['Date', 'Revenue AED', 'Transactions'],
-        ...salesData.value.map(day => [day.date, day.sales, day.transactions])
+        ['Date', 'Gross Sales AED (ex VAT)', 'Gross Profit AED', 'Revenue AED (incl VAT)', 'Transactions'],
+        ...salesData.value.map(day => [day.date, day.sales, day.profit, day.total, day.transactions])
       ];
       downloadBlob(new Blob([rows.map(row => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'mobwiz_sales.csv');
       showToast('Sales report downloaded.');
@@ -1613,8 +1698,9 @@ createApp({
 
     async function addNewProduct() {
       if (!newItem.value.sku || !newItem.value.brand || !newItem.value.model ||
-          !newItem.value.category || !newItem.value.price || newItem.value.price <= 0) {
-        showToast("Enter the SKU, brand, model, category, and a valid price.");
+          !newItem.value.category || !Number.isFinite(newItem.value.price) || newItem.value.price <= 0 ||
+          !Number.isFinite(newItem.value.cost_price) || newItem.value.cost_price < 0) {
+        showToast("Enter the SKU, brand, model, category, a valid sale price, and a non-negative procurement cost.");
         return;
       }
       if (!newItem.value.is_service &&
@@ -1650,6 +1736,7 @@ createApp({
           name: newItem.value.model,
           category: newItem.value.category,
           price: newItem.value.price,
+          cost_price: newItem.value.cost_price,
           stock: newItem.value.stock,
           min_stock: newItem.value.min_stock,
           max_stock: newItem.value.max_stock,
@@ -1669,7 +1756,7 @@ createApp({
         }
         showToast(`${newItem.value.is_service ? 'Service' : 'Product'} added to the catalog.`);
         newItem.value = {
-          sku: '', brand: '', model: '', price: null, category: '',
+          sku: '', brand: '', model: '', price: null, cost_price: null, category: '',
           stock: 0, min_stock: 2, max_stock: 10, color: '', storage: '',
           emoji: '', is_service: false, imageFile: null
         };
@@ -1682,8 +1769,9 @@ createApp({
 
     async function addNewService() {
       const service = newService.value;
-      if (!service.sku || !service.name || !Number.isFinite(service.price) || service.price <= 0) {
-        showToast('Enter a service SKU, name, and valid price.');
+      if (!service.sku || !service.name || !Number.isFinite(service.price) || service.price <= 0 ||
+          !Number.isFinite(service.cost_price) || service.cost_price < 0) {
+        showToast('Enter a service SKU, name, sale price, and non-negative delivery cost.');
         return;
       }
 
@@ -1695,6 +1783,7 @@ createApp({
           name: service.name,
           category: 'Services',
           price: service.price,
+          cost_price: service.cost_price,
           stock: 0,
           min_stock: 0,
           max_stock: 0,
@@ -1704,7 +1793,7 @@ createApp({
         });
         if (error) throw error;
         showToast('Service added to the catalog.');
-        newService.value = { sku: '', name: '', price: 15, emoji: '🛠️' };
+        newService.value = { sku: '', name: '', price: 15, cost_price: 5, emoji: '🛠️' };
         await fetchInventory();
       } catch (error) {
         console.error('Service creation failed:', error);
@@ -1771,6 +1860,28 @@ createApp({
       return item.stock === 0 ? 'badge-red' : item.stock <= item.min_stock ? 'badge-amber' : 'badge-green';
     }
 
+    async function saveItemPricing(item) {
+      const prices = pricingEdits.value[item.id];
+      if (!prices || !Number.isFinite(prices.price) || prices.price <= 0 ||
+          !Number.isFinite(prices.cost_price) || prices.cost_price < 0) {
+        showToast('Enter a valid sale price and non-negative procurement cost.');
+        return;
+      }
+
+      try {
+        const { error } = await supabaseClient
+          .from('menu_items')
+          .update({ price: prices.price, cost_price: prices.cost_price })
+          .eq('id', item.id);
+        if (error) throw error;
+        showToast(`${item.name} cost and sale price updated.`);
+        await fetchInventory();
+      } catch (error) {
+        console.error('Product pricing update failed:', error);
+        showToast(`Could not update prices: ${error.message}`);
+      }
+    }
+
     function stockLabel(item) {
       return item.stock === 0 ? 'Out of stock' : item.stock <= item.min_stock ? 'Reorder' : 'In stock';
     }
@@ -1823,6 +1934,7 @@ createApp({
         // Prepare chart data from real sales data
         const lastNDays = 90;
         const chartSalesData = (salesData.value || []).slice(-lastNDays).map(s => s.sales);
+        const chartProfitData = (salesData.value || []).slice(-lastNDays).map(s => s.profit);
         const chartDates = (salesData.value || []).slice(-lastNDays).map(s => {
           const date = new Date(s.date);
           return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -1832,16 +1944,28 @@ createApp({
           type: 'line',
           data: {
             labels: chartDates.length > 0 ? chartDates : ['No sales data'],
-            datasets: [{
-              label: 'Revenue (AED)',
-              data: chartSalesData.length > 0 ? chartSalesData : [0],
-              borderColor: '#2563eb',
-              backgroundColor: 'rgba(37,99,235,0.05)',
-              tension: 0.4,
-              fill: true,
-              pointRadius: 2,
-              pointHoverRadius: 4
-            }]
+            datasets: [
+              {
+                label: 'Gross Sales (AED)',
+                data: chartSalesData.length > 0 ? chartSalesData : [0],
+                borderColor: '#2563eb',
+                backgroundColor: 'rgba(37,99,235,0.05)',
+                tension: 0.4,
+                fill: true,
+                pointRadius: 2,
+                pointHoverRadius: 4
+              },
+              {
+                label: 'Gross Profit (AED)',
+                data: chartProfitData.length > 0 ? chartProfitData : [0],
+                borderColor: '#15803d',
+                backgroundColor: 'rgba(21,128,61,0.05)',
+                tension: 0.4,
+                fill: false,
+                pointRadius: 2,
+                pointHoverRadius: 4
+              }
+            ]
           },
           options: { responsive: true, maintainAspectRatio: false }
         });
@@ -1860,18 +1984,28 @@ createApp({
         const last30 = (salesData.value || []).slice(-30);
         const dailyLabels = last30.map(s => new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
         const dailySales = last30.map(s => s.sales);
+        const dailyProfit = last30.map(s => s.profit);
 
         miniChartInstances.daily = new Chart(dailyCanvas, {
           type: 'bar',
           data: {
             labels: dailyLabels,
-            datasets: [{
-              label: 'Daily Revenue (AED)',
-              data: dailySales,
-              borderColor: '#2563eb',
-              backgroundColor: 'rgba(37,99,235,0.6)',
-              borderRadius: 4
-            }]
+            datasets: [
+              {
+                label: 'Gross Sales (AED)',
+                data: dailySales,
+                borderColor: '#2563eb',
+                backgroundColor: 'rgba(37,99,235,0.6)',
+                borderRadius: 4
+              },
+              {
+                label: 'Gross Profit (AED)',
+                data: dailyProfit,
+                borderColor: '#15803d',
+                backgroundColor: 'rgba(21,128,61,0.6)',
+                borderRadius: 4
+              }
+            ]
           },
           options: {
             responsive: true,
@@ -1913,18 +2047,28 @@ createApp({
       if (monthlyCanvas && monthlyData.value.length > 0) {
         const monthLabels = monthlyData.value.slice(0, 6).map(m => m.month).reverse();
         const monthSales = monthlyData.value.slice(0, 6).map(m => m.total_sales).reverse();
+        const monthProfit = monthlyData.value.slice(0, 6).map(m => m.total_profit).reverse();
 
         miniChartInstances.monthly = new Chart(monthlyCanvas, {
           type: 'bar',
           data: {
             labels: monthLabels,
-            datasets: [{
-              label: 'Monthly Revenue (AED)',
-              data: monthSales,
-              borderColor: '#dc2626',
-              backgroundColor: 'rgba(220,38,38,0.6)',
-              borderRadius: 4
-            }]
+            datasets: [
+              {
+                label: 'Gross Sales (AED)',
+                data: monthSales,
+                borderColor: '#2563eb',
+                backgroundColor: 'rgba(37,99,235,0.6)',
+                borderRadius: 4
+              },
+              {
+                label: 'Gross Profit (AED)',
+                data: monthProfit,
+                borderColor: '#15803d',
+                backgroundColor: 'rgba(21,128,61,0.6)',
+                borderRadius: 4
+              }
+            ]
           },
           options: {
             responsive: true,
@@ -1983,6 +2127,7 @@ createApp({
           title: '',
           date: now.toLocaleString(),
           totalSales: '0.00',
+          grossProfit: '0.00',
           transactions: 0,
           avgOrder: '0.00',
           lowStock: lowStockCount.value,
@@ -1991,12 +2136,14 @@ createApp({
 
         let chartLabels = [];
         let chartValues = [];
+        let chartProfitValues = [];
 
         if (type === 'daily') {
           reportData.value.title = "Daily Performance Report";
           const latest = salesData.value[salesData.value.length - 1];
           if (latest) {
             reportData.value.totalSales = latest.sales.toFixed(2);
+            reportData.value.grossProfit = latest.profit.toFixed(2);
             reportData.value.transactions = latest.transactions;
             reportData.value.avgOrder = (latest.sales / Math.max(1, latest.transactions)).toFixed(2);
           }
@@ -2004,11 +2151,13 @@ createApp({
           const last7 = salesData.value.slice(-7);
           chartLabels = last7.map(s => new Date(s.date).toLocaleDateString('en-US', {weekday: 'short'}));
           chartValues = last7.map(s => s.sales);
+          chartProfitValues = last7.map(s => s.profit);
         } else {
           reportData.value.title = "Monthly Performance Report";
           const latest = monthlyData.value[0];
           if (latest) {
             reportData.value.totalSales = latest.total_sales.toFixed(2);
+            reportData.value.grossProfit = latest.total_profit.toFixed(2);
             reportData.value.transactions = latest.transactions;
             reportData.value.avgOrder = (latest.total_sales / Math.max(1, latest.transactions)).toFixed(2);
           }
@@ -2020,10 +2169,12 @@ createApp({
             return date.toLocaleDateString('en-US', {month: 'short', year: 'numeric'});
           });
           chartValues = months.map(m => m.total_sales);
+          chartProfitValues = months.map(m => m.total_profit);
         }
         reportData.value.remarks = [
           `${reportData.value.transactions} transactions recorded in this report period.`,
           `Average order value: AED ${reportData.value.avgOrder}.`,
+          `Gross profit after captured procurement costs: AED ${reportData.value.grossProfit}.`,
           `${reportData.value.lowStock} products are at or below their reorder level.`
         ];
 
@@ -2034,16 +2185,28 @@ createApp({
           type: type === 'daily' ? 'line' : 'bar',
           data: {
             labels: chartLabels,
-            datasets: [{
-              label: 'Revenue (AED)',
-              data: chartValues,
-              backgroundColor: 'rgba(37,99,235,0.2)',
-              borderColor: '#2563eb',
-              borderWidth: 2,
-              fill: true,
-              tension: 0.4,
-              borderRadius: 4
-            }]
+            datasets: [
+              {
+                label: 'Gross Sales (AED)',
+                data: chartValues,
+                backgroundColor: 'rgba(37,99,235,0.2)',
+                borderColor: '#2563eb',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4,
+                borderRadius: 4
+              },
+              {
+                label: 'Gross Profit (AED)',
+                data: chartProfitValues,
+                backgroundColor: 'rgba(21,128,61,0.2)',
+                borderColor: '#15803d',
+                borderWidth: 2,
+                fill: false,
+                tension: 0.4,
+                borderRadius: 4
+              }
+            ]
           },
           options: {
             responsive: true, maintainAspectRatio: false, animation: false,
@@ -2130,16 +2293,16 @@ createApp({
     return {
       tab, sidebarHidden, activeCat, posType, posSearch, order, selectedCustomerId, customerDropdownOpen, selectPOSCustomer,
       applyLoyaltyDiscount, canApplyLoyaltyDiscount, loyaltyRewardThreshold, productIcons, setPOSItemType,
-      custSearch, inventory, menuItems, customers, closeCustomerDropdown, productItems, serviceItems,
+      custSearch, inventory, menuItems, customers, closeCustomerDropdown, productItems, serviceItems, pricingEdits,
       categories, filteredMenuItems, filteredCustomers, filteredPOSCustomers, selectedCustomer, subtotal, loyaltyDiscount,
-      tax, total, totalItems, lowStockCount, criticalCount, completedSales, todaySales, isCompletingSale,
+      tax, total, totalItems, lowStockCount, criticalCount, completedSales, todaySales, todayProfit, isCompletingSale,
       toast, showReceipt, lastOrder, lastDiscount, lastTax, lastTotal, lastCustomerName, lastOrderId, lastEarnedPoints, lastPaymentMethod, currentTime,
       paymentMethod, transactions, selectedTransaction, isLoadingTransactions, hasMoreTransactions, isLoadingTransactionDetails, fetchTransactions, voidTransaction, viewTransaction,
       newItem, addNewProduct, productCategories, newService, addNewService,
       customerSearch, showNewCustomerForm, newCustomer, addNewCustomer,
       inventorySearch, filteredInventory,
       addToOrder, increaseQty, decreaseQty, removeFromOrder, completeSale, downloadCSV, downloadSalesCSV,
-      canOrder, stockBadgeClass, stockLabel, barClass, initChart,
+      canOrder, stockBadgeClass, stockLabel, barClass, initChart, saveItemPricing,
       handleImageUpload, deleteProduct, productImageUrl,
       showEditModal, editingProduct, editingStock, editingMinStock, editingMaxStock, openEditProduct, saveEditProduct,
       salesData, monthlyData, analyticsLoading, fetchSalesData,
