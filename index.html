@@ -1142,7 +1142,7 @@
             <strong>AED {{row.salePrice.toFixed(2)}}</strong>
           </div>
           <div style="text-align:right;">
-            <div v-if="row.salePrice < row.item.cost_price" style="color:var(--red);font-size:11px;font-weight:700;">Below cost AED {{(row.item.cost_price-row.salePrice).toFixed(2)}}</div>
+            <div v-if="row.salePrice < row.item.cost_price" style="color:var(--red);font-size:11px;font-weight:700;">Below cost</div>
             <div v-else-if="row.salePrice < row.item.price" style="color:var(--green);font-size:11px;font-weight:700;">Discount AED {{((row.item.price-row.salePrice)*row.qty).toFixed(2)}}</div>
             <div v-else style="font-size:11px;color:var(--text3);">No discount</div>
           </div>
