@@ -430,7 +430,7 @@
             <div class="menu-grid" style="overflow-y:auto;flex:1;">
               <div v-for="item in filteredMenuItems" :key="item.id"
                 class="menu-item" :class="{'out-of-stock': !canOrder(item)}" @click="addToOrder(item)" style="position:relative;">
-                <span v-if="!item.is_service" class="cost-code" :title="'Encoded procurement cost AED ' + item.cost_price.toFixed(2)">Cost {{encodeCostCode(item.cost_price)}}</span>
+                <span v-if="!item.is_service" class="cost-code" title="Encoded procurement cost">Cost {{encodeCostCode(item.cost_price)}}</span>
                 <div style="display:flex;justify-content:center;align-items:center;margin-bottom:4px;min-height:48px;">
                   <img v-if="item.image_url && !item.hasCustomEmoji" :src="productImageUrl(item.image_url)" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:12px;" />
                   <div v-else class="menu-emoji">{{item.emoji}}</div>
@@ -1123,7 +1123,7 @@
         <div v-for="row in order" :key="row.item.id" style="display:grid;grid-template-columns:minmax(0,1fr) 110px 110px;gap:10px;align-items:center;padding:12px;border-bottom:1px solid var(--border);" :style="row.salePrice < row.item.cost_price ? 'background:#fff7f7;' : ''">
           <div>
             <strong>{{row.item.emoji}} {{row.item.name}}</strong>
-            <div style="font-size:11px;color:var(--text3);">Qty {{row.qty}} · Catalog AED {{row.item.price.toFixed(2)}} · Cost AED {{row.item.cost_price.toFixed(2)}}</div>
+            <div style="font-size:11px;color:var(--text3);">Qty {{row.qty}} · Catalog AED {{row.item.price.toFixed(2)}} · Cost code {{encodeCostCode(row.item.cost_price)}}</div>
             <button v-if="!row.item.is_service" type="button" class="btn-sm" style="margin-top:7px;" @click="togglePriceEditor(row.item.id)">
               {{editingPrices[row.item.id] ? 'Close Price Editor' : 'Reduce Price'}}
             </button>
