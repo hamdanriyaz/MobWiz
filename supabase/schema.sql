@@ -430,9 +430,9 @@ begin
         if coalesce(v_line ->> 'sale_price', '') <> '' then
             v_sale_price := round((v_line ->> 'sale_price')::numeric, 2);
         end if;
-        if v_sale_price < v_product.cost_price or v_sale_price > v_product.price then
-            raise exception 'Sale price for % must be between AED % and AED %',
-                v_product.name, v_product.cost_price, v_product.price;
+        if v_sale_price <= 0 or v_sale_price > v_product.price then
+            raise exception 'Sale price for % must be above zero and no higher than AED %',
+                v_product.name, v_product.price;
         end if;
         v_subtotal := v_subtotal + v_sale_price * v_qty;
     end loop;
