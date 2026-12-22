@@ -160,9 +160,8 @@
   .loyalty-reward-button.active { background: var(--purple-bg); box-shadow: 0 0 0 2px var(--purple-border); }
   .loyalty-reward-button:disabled { cursor: not-allowed; opacity: .7; }
   .cost-code { position:absolute; top:6px; right:7px; min-width:34px; padding:3px 5px; border-radius:7px; background:#fff7ed; border:1px solid #fdba74; color:#9a3412; font-size:9.5px; font-weight:800; letter-spacing:.04em; text-align:center; }
-  .price-adjuster { width:100%; padding:7px 8px 5px; border:1px solid var(--border); border-radius:9px; background:var(--surface2); margin-top:4px; }
-  .price-adjuster label { display:flex; justify-content:space-between; align-items:center; font-size:10.5px; color:var(--text3); margin-bottom:3px; }
-  .price-adjuster input[type="range"] { width:100%; accent-color:var(--accent); }
+  .price-adjuster { width:100%; margin-top:7px; }
+  .price-adjuster input { min-width:0; width:100px; padding:6px 8px; border:1px solid var(--border2); border-radius:7px; font:inherit; }
   .vat-button { width:100%; padding:8px 10px; border:1px solid var(--border2); border-radius:9px; background:var(--surface); color:var(--text2); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
   .vat-button.active { border-color:#f59e0b; background:#fffbeb; color:#92400e; box-shadow:0 0 0 2px rgba(245,158,11,.18); }
   .service-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:20px; }
@@ -548,22 +547,6 @@
                 </div>
               </div>
             </div>
-            <div class="discount-badge">
-              <div v-if="selectedCustomer" class="customer-selected-bar" style="margin:0;">
-                <span><strong>Customer points</strong></span>
-                <span class="points-pill">{{selectedCustomer.points}} pts</span>
-              </div>
-              <div v-else class="customer-selected-bar" style="margin:0;background:var(--surface2);border-color:var(--border);color:var(--text3);">
-                <span>Walk-in customer</span>
-                <span style="font-size:11px;">No loyalty points</span>
-              </div>
-            </div>
-            <div style="margin:0 12px 6px;">
-              <button type="button" class="vat-button" :class="{active: applyVAT}" :aria-pressed="applyVAT" @click="applyVAT = !applyVAT">
-                ⚡ VAT 5% <span style="float:right;">{{applyVAT ? 'Applied ✓' : 'Not applied'}}</span>
-              </button>
-            </div>
-
             <div class="order-items">
               <div v-if="!order.length" class="order-empty">
                 <div class="order-empty-icon">🛒</div>
@@ -573,25 +556,6 @@
                 <div class="order-info">
                   <div class="order-name">{{row.item.emoji}} {{row.item.name}}</div>
                   <div class="order-price">{{row.item.is_service ? 'Service' : 'Product'}} · AED {{row.salePrice.toFixed(2)}} ea</div>
-                  <div v-if="!row.item.is_service" class="price-adjuster" @click.stop>
-                    <button type="button" class="btn-sm" style="width:100%;" @click="togglePriceEditor(row.item.id)">
-                      {{editingPrices[row.item.id] ? 'Close Price Editor' : 'Reduce Price'}}
-                    </button>
-                    <div v-if="editingPrices[row.item.id]" class="price-editor">
-                      <div class="price-editor-row">
-                        <label style="font-size:10.5px;color:var(--text3);">AED</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          v-model.number="row.salePrice"
-                          :aria-label="'Enter new sale price for ' + row.item.name">
-                      </div>
-                      <div v-if="row.salePrice < row.item.cost_price" class="price-below-cost">Below cost by AED {{(row.item.cost_price - row.salePrice).toFixed(2)}}</div>
-                      <div v-else-if="row.salePrice < row.item.price" class="price-discount">Discount AED {{(row.item.price - row.salePrice).toFixed(2)}} ({{(((row.item.price-row.salePrice)/row.item.price)*100).toFixed(1)}}%)</div>
-                      <div v-else style="margin-top:5px;font-size:10.5px;color:var(--text3);">Catalog price AED {{row.item.price.toFixed(2)}} · Cost AED {{row.item.cost_price.toFixed(2)}}</div>
-                    </div>
-                  </div>
                 </div>
                 <div class="qty-ctrl">
                   <button type="button" class="qty-btn" @click="decreaseQty(row.item.id)">−</button>
@@ -1160,6 +1124,18 @@
           <div>
             <strong>{{row.item.emoji}} {{row.item.name}}</strong>
             <div style="font-size:11px;color:var(--text3);">Qty {{row.qty}} · Catalog AED {{row.item.price.toFixed(2)}} · Cost AED {{row.item.cost_price.toFixed(2)}}</div>
+            <button v-if="!row.item.is_service" type="button" class="btn-sm" style="margin-top:7px;" @click="togglePriceEditor(row.item.id)">
+              {{editingPrices[row.item.id] ? 'Close Price Editor' : 'Reduce Price'}}
+            </button>
+            <div v-if="!row.item.is_service && editingPrices[row.item.id]" class="price-adjuster">
+              <label style="font-size:10.5px;color:var(--text3);display:block;margin-bottom:4px;">Set new sale price (AED)</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                v-model.number="row.salePrice"
+                :aria-label="'Enter new sale price for ' + row.item.name">
+            </div>
           </div>
           <div style="text-align:right;">
             <div style="font-size:11px;color:var(--text3);">Sale Price</div>
@@ -1175,6 +1151,9 @@
       <div v-if="hasBelowCostItems" style="margin-top:12px;padding:10px 12px;border-radius:9px;background:#fff1f2;color:var(--red);font-size:12px;font-weight:700;">
         Warning: one or more sale prices are below procurement cost.
       </div>
+      <button type="button" class="vat-button" style="margin-top:14px;" :class="{active: applyVAT}" :aria-pressed="applyVAT" @click="applyVAT = !applyVAT">
+        ⚡ VAT 5% <span style="float:right;">{{applyVAT ? 'Applied ✓' : 'Not applied'}}</span>
+      </button>
       <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px;">
         <div class="summary-row"><span class="summary-label">Subtotal</span><strong>AED {{subtotal.toFixed(2)}}</strong></div>
         <div class="summary-row"><span class="summary-label">VAT (5%) {{applyVAT ? '' : '— Not Applied'}}</span><strong>AED {{tax.toFixed(2)}}</strong></div>
