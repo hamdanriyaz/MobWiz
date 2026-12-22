@@ -147,6 +147,20 @@
   .loyalty-reward-button { width: 100%; margin-top: 0; padding: 6px 10px; border: 1px solid var(--purple-border); border-radius: 9px; background: var(--surface); color: var(--purple); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
   .loyalty-reward-button.active { background: var(--purple-bg); box-shadow: 0 0 0 2px var(--purple-border); }
   .loyalty-reward-button:disabled { cursor: not-allowed; opacity: .7; }
+  .cost-code { position:absolute; top:6px; right:7px; min-width:34px; padding:3px 5px; border-radius:7px; background:#fff7ed; border:1px solid #fdba74; color:#9a3412; font-size:9.5px; font-weight:800; letter-spacing:.04em; text-align:center; }
+  .price-adjuster { width:100%; padding:7px 8px 5px; border:1px solid var(--border); border-radius:9px; background:var(--surface2); margin-top:4px; }
+  .price-adjuster label { display:flex; justify-content:space-between; align-items:center; font-size:10.5px; color:var(--text3); margin-bottom:3px; }
+  .price-adjuster input[type="range"] { width:100%; accent-color:var(--accent); }
+  .vat-button { width:100%; padding:8px 10px; border:1px solid var(--border2); border-radius:9px; background:var(--surface); color:var(--text2); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  .vat-button.active { border-color:#f59e0b; background:#fffbeb; color:#92400e; box-shadow:0 0 0 2px rgba(245,158,11,.18); }
+  .service-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:20px; }
+  .service-form-grid .full { grid-column:1/-1; }
+  .service-orders-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
+  .service-order-card { border:1px solid var(--border); border-radius:12px; padding:16px; background:var(--surface); box-shadow:var(--shadow); }
+  .status-pill { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:999px; font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
+  .status-received { background:#eff6ff; color:#1d4ed8; }
+  .status-in_progress { background:#fffbeb; color:#92400e; }
+  .status-completed { background:#ecfdf5; color:#047857; }
   .inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
   .inv-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
   .inv-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
@@ -233,6 +247,57 @@
     </div>
   </div>
 
+  <!-- Service Order Details Modal -->
+  <div v-if="selectedServiceOrder" class="modal-overlay" @click.self="selectedServiceOrder=null">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-title">Service #SV{{selectedServiceOrder.id.toString().padStart(5,'0')}}</div>
+      <div class="modal-sub">{{new Date(selectedServiceOrder.created_at).toLocaleString()}} · {{selectedServiceOrder.status.replace('_',' ')}}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;">
+        <div style="padding:12px;border:1px solid var(--border);border-radius:10px;"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;">Customer</div><strong>{{selectedServiceOrder.customer_name}}</strong></div>
+        <div style="padding:12px;border:1px solid var(--border);border-radius:10px;"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;">Contact</div><strong>{{selectedServiceOrder.contact_info}}</strong></div>
+        <div style="padding:12px;border:1px solid var(--border);border-radius:10px;grid-column:1/-1;"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;">Device / Item</div><strong>{{selectedServiceOrder.service_item_name}}</strong></div>
+      </div>
+      <div class="receipt-row" style="display:block;"><strong>Damage / Problem</strong><div style="margin-top:5px;color:var(--text2);">{{selectedServiceOrder.damage_description}}</div></div>
+      <div v-if="selectedServiceOrder.password" class="receipt-row" style="display:block;"><strong>Password</strong><div style="margin-top:5px;">{{selectedServiceOrder.password}}</div></div>
+      <div v-if="selectedServiceOrder.additional_info" class="receipt-row" style="display:block;"><strong>Additional Info</strong><div style="margin-top:5px;color:var(--text2);">{{selectedServiceOrder.additional_info}}</div></div>
+      <div class="receipt-row"><span>Elapsed Time</span><strong>{{elapsedDays(selectedServiceOrder.created_at, selectedServiceOrder.completed_at)}} day(s)</strong></div>
+      <div v-if="selectedServiceOrder.status === 'completed'" class="receipt-row"><span>Cost / Sale / VAT</span><strong>AED {{selectedServiceOrder.cost_price.toFixed(2)}} / AED {{selectedServiceOrder.sale_price.toFixed(2)}} / {{selectedServiceOrder.apply_vat ? '5%' : '0%'}}</strong></div>
+      <div style="display:flex;gap:10px;margin-top:18px;">
+        <button type="button" class="modal-btn" style="flex:1;" @click="selectedServiceOrder=null">Close</button>
+        <button type="button" v-if="selectedServiceOrder.status !== 'completed'" class="modal-btn" style="flex:1;background:var(--green);" @click="openCompleteServiceOrder(selectedServiceOrder)">Complete Service</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Complete Service Modal -->
+  <div v-if="serviceOrderToComplete" class="modal-overlay" @click.self="serviceOrderToComplete=null">
+    <div class="modal" style="max-width:460px;">
+      <div class="modal-title">Complete Service #SV{{serviceOrderToComplete.id.toString().padStart(5,'0')}}</div>
+      <div class="modal-sub">{{serviceOrderToComplete.service_item_name}} · {{serviceOrderToComplete.customer_name}}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0;">
+        <div>
+          <label style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text3);display:block;margin-bottom:6px;">Actual Cost (AED)</label>
+          <input v-model.number="serviceCompletion.cost_price" type="number" min="0" step="0.01" class="search-input">
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text3);display:block;margin-bottom:6px;">Sale Price (AED)</label>
+          <input v-model.number="serviceCompletion.sale_price" type="number" min="0" step="0.01" class="search-input">
+        </div>
+      </div>
+      <button type="button" class="vat-button" :class="{active: serviceCompletion.apply_vat}" :aria-pressed="serviceCompletion.apply_vat" @click="serviceCompletion.apply_vat = !serviceCompletion.apply_vat">
+        ⚡ VAT 5% <span style="float:right;">{{serviceCompletion.apply_vat ? 'Applied ✓' : 'Not applied'}}</span>
+      </button>
+      <div style="margin:12px 0;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;"><span>Tax</span><strong>AED {{serviceCompletion.apply_vat ? (serviceCompletion.sale_price * 0.05).toFixed(2) : '0.00'}}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:16px;"><span>Total</span><strong>AED {{((serviceCompletion.sale_price || 0) + (serviceCompletion.apply_vat ? (serviceCompletion.sale_price || 0) * 0.05 : 0)).toFixed(2)}}</strong></div>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button type="button" class="modal-btn" style="flex:1;" @click="serviceOrderToComplete=null">Cancel</button>
+        <button type="button" class="modal-btn" style="flex:1;background:var(--green);" :disabled="isCompletingServiceOrder" @click="completeServiceOrder">{{isCompletingServiceOrder ? 'Completing…' : 'Complete & Record Sale'}}</button>
+      </div>
+    </div>
+  </div>
+
   <aside v-if="!sidebarHidden" id="app-sidebar" class="sidebar">
     <div class="sidebar-brand">
       <div class="brand-logo">
@@ -262,9 +327,9 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><path d="M9 12h6m-6 4h6m2-8h.01"/></svg>
         Product Catalog
       </div>
-      <div v-if="userRole === 'manager'" class="nav-item" :class="{active: tab==='services'}" @click="tab='services'; fetchInventory()">
+      <div v-if="userRole === 'manager'" class="nav-item" :class="{active: tab==='services'}" @click="tab='services'; fetchServiceOrders()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-7 7a2.1 2.1 0 0 1-3-3l7-7a6 6 0 0 1 7.9-7.9z"/></svg>
-        Services Catalog
+        Service Orders
       </div>
       <div v-if="userRole === 'manager'" class="nav-label">Insights</div>
       <div v-if="userRole === 'manager'" class="nav-item" :class="{active: tab==='analytics'}" @click="tab='analytics'; $nextTick(initChart)">
@@ -306,7 +371,7 @@
         <span v-if="tab==='inventory'">Inventory Management</span>
         <span v-if="tab==='transactions'">Transaction History</span>
         <span v-if="tab==='menu'">Product Catalog</span>
-        <span v-if="tab==='services'">Services Catalog</span>
+        <span v-if="tab==='services'">Service Orders</span>
         <span v-if="tab==='analytics'">Sales Analytics</span>
         <span v-if="tab==='loyalty'">Customer Loyalty Program</span>
         <span v-if="tab==='users'">User Management</span>
@@ -323,7 +388,7 @@
       <!-- POS -->
       <div v-if="tab==='pos'" class="pos-layout">
         <div style="display:flex;flex-direction:column;overflow:hidden;">
-          <div class="card" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+          <div v-if="posType === 'products'" class="card" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
             <div class="card-header pos-card-header">
               <span class="card-title">{{posType === 'services' ? 'Services' : 'Products'}}</span>
               <div class="pos-type-switch" role="group" aria-label="POS item type">
@@ -350,7 +415,8 @@
             </div>
             <div class="menu-grid" style="overflow-y:auto;flex:1;">
               <div v-for="item in filteredMenuItems" :key="item.id"
-                class="menu-item" :class="{'out-of-stock': !canOrder(item)}" @click="addToOrder(item)">
+                class="menu-item" :class="{'out-of-stock': !canOrder(item)}" @click="addToOrder(item)" style="position:relative;">
+                <span v-if="!item.is_service" class="cost-code" :title="'Encoded procurement cost AED ' + item.cost_price.toFixed(2)">Cost {{encodeCostCode(item.cost_price)}}</span>
                 <div style="display:flex;justify-content:center;align-items:center;margin-bottom:4px;min-height:48px;">
                   <img v-if="item.image_url && !item.hasCustomEmoji" :src="productImageUrl(item.image_url)" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:12px;" />
                   <div v-else class="menu-emoji">{{item.emoji}}</div>
@@ -373,9 +439,46 @@
               </div>
             </div>
           </div>
+          <div v-else class="card" style="flex:1;overflow-y:auto;">
+            <div class="card-header">
+              <span class="card-title">Create Service Order</span>
+              <span class="badge badge-accent">Repair intake</span>
+            </div>
+            <form @submit.prevent="createServiceOrder" class="service-form-grid">
+              <div>
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Customer Name *</label>
+                <input v-model.trim="newServiceOrder.customer_name" required class="search-input" placeholder="Full name">
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Phone / Contact *</label>
+                <input v-model.trim="newServiceOrder.contact_info" required class="search-input" placeholder="+971 ...">
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Device / Service Item *</label>
+                <input v-model.trim="newServiceOrder.service_item_name" required class="search-input" placeholder="iPhone 15 / Charging port">
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Device Password (optional)</label>
+                <input v-model="newServiceOrder.password" type="text" class="search-input" placeholder="If the customer agrees">
+              </div>
+              <div class="full">
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Damage / Problem *</label>
+                <textarea v-model.trim="newServiceOrder.damage_description" required class="search-input" rows="4" placeholder="Describe the damage, symptoms, and checks already performed"></textarea>
+              </div>
+              <div class="full">
+                <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Additional Information</label>
+                <textarea v-model.trim="newServiceOrder.additional_info" class="search-input" rows="3" placeholder="Accessories, estimated timeline, warranty, or notes"></textarea>
+              </div>
+              <div class="full" style="text-align:right;">
+                <button type="submit" class="complete-btn" :disabled="isCreatingServiceOrder" style="width:auto;margin:0;padding:10px 18px;">
+                  {{isCreatingServiceOrder ? 'Creating…' : 'Place Service Order'}}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
 
-        <div class="order-panel">
+        <div v-if="posType === 'products'" class="order-panel">
           <div class="card">
             <div class="card-header">
               <span class="card-title">Current Order</span>
@@ -440,6 +543,11 @@
                 <span style="float:right;">{{applyLoyaltyDiscount ? 'Applied ✓' : 'Apply'}}</span>
               </button>
             </div>
+            <div style="margin:0 12px 6px;">
+              <button type="button" class="vat-button" :class="{active: applyVAT}" :aria-pressed="applyVAT" @click="applyVAT = !applyVAT">
+                ⚡ VAT 5% <span style="float:right;">{{applyVAT ? 'Applied ✓' : 'Not applied'}}</span>
+              </button>
+            </div>
 
             <div class="order-items">
               <div v-if="!order.length" class="order-empty">
@@ -449,14 +557,27 @@
               <div v-for="row in order" :key="row.item.id" class="order-row">
                 <div class="order-info">
                   <div class="order-name">{{row.item.emoji}} {{row.item.name}}</div>
-                  <div class="order-price">{{row.item.is_service ? 'Service' : 'Product'}} · AED {{row.item.price.toFixed(2)}} ea</div>
+                  <div class="order-price">{{row.item.is_service ? 'Service' : 'Product'}} · AED {{row.salePrice.toFixed(2)}} ea</div>
+                  <div v-if="!row.item.is_service" class="price-adjuster" @click.stop>
+                    <label>
+                      <span>Sale price</span>
+                      <strong>AED {{row.salePrice.toFixed(2)}} · {{encodeCostCode(row.salePrice)}}</strong>
+                    </label>
+                    <input
+                      type="range"
+                      :min="row.item.cost_price"
+                      :max="row.item.price"
+                      step="1"
+                      v-model.number="row.salePrice"
+                      :aria-label="'Adjust sale price for ' + row.item.name">
+                  </div>
                 </div>
                 <div class="qty-ctrl">
                   <button type="button" class="qty-btn" @click="decreaseQty(row.item.id)">−</button>
                   <span class="qty-num">{{row.qty}}</span>
                   <button type="button" class="qty-btn" @click="increaseQty(row.item.id)">+</button>
                 </div>
-                <div class="order-line-total">AED {{(row.item.price * row.qty).toFixed(2)}}</div>
+                <div class="order-line-total">AED {{(row.salePrice * row.qty).toFixed(2)}}</div>
                 <div class="remove-btn" @click="removeFromOrder(row.item.id)">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </div>
@@ -469,7 +590,7 @@
                 <span class="summary-label" style="color:var(--purple);">Loyalty Discount (5%)</span>
                 <span>−AED {{loyaltyDiscount.toFixed(2)}}</span>
               </div>
-              <div class="summary-row"><span class="summary-label">VAT (5%)</span><span>AED {{tax.toFixed(2)}}</span></div>
+              <div class="summary-row"><span class="summary-label">VAT (5%) {{applyVAT ? '' : '— Not Applied'}}</span><span>AED {{tax.toFixed(2)}}</span></div>
               <div class="summary-row total"><span>Total</span><span style="color:var(--accent2);">AED {{total.toFixed(2)}}</span></div>
             </div>
 
@@ -723,73 +844,41 @@
         </div>
       </div>
 
-      <!-- SERVICES CATALOG -->
+      <!-- SERVICE ORDERS -->
       <div v-if="tab==='services' && userRole === 'manager'">
-          <div class="card" style="margin-bottom:20px;">
-            <div class="card-header">
-              <span class="card-title">Add Service</span>
-            </div>
-            <div style="padding:20px;">
-              <form @submit.prevent="addNewService" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-                <div>
-                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Service SKU</label>
-                  <input v-model.trim="newService.sku" type="text" required class="search-input" placeholder="e.g. SVC-SCREEN-GUARD">
-                </div>
-                <div>
-                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Service Name</label>
-                  <input v-model.trim="newService.name" type="text" required class="search-input" placeholder="Screen protector fitting">
-                </div>
-                <div>
-                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Price (AED)</label>
-                  <input v-model.number="newService.price" type="number" min="0.01" step="0.01" required class="search-input" placeholder="15">
-                </div>
-                <div>
-                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">Procurement / Delivery Cost (AED)</label>
-                  <input v-model.number="newService.cost_price" type="number" min="0" step="0.01" required class="search-input" placeholder="5">
-                </div>
-                <div>
-                  <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);display:block;margin-bottom:6px;">POS Icon</label>
-                  <div class="icon-picker" role="group" aria-label="Choose service icon">
-                    <button v-for="icon in productIcons" :key="icon" type="button" class="icon-choice" :class="{selected: newService.emoji === icon}" :aria-pressed="newService.emoji === icon" @click="newService.emoji = icon">{{icon}}</button>
-                  </div>
-                </div>
-                <div style="grid-column:span 2;text-align:right;">
-                  <button type="submit" class="complete-btn" style="width:auto;padding:10px 20px;">Add Service</button>
-                </div>
-              </form>
-            </div>
+        <div class="card" style="margin-bottom:20px;">
+          <div class="card-header">
+            <span class="card-title">Active Service Orders</span>
+            <button type="button" class="btn-sm" @click="fetchServiceOrders">↻ Refresh</button>
           </div>
-
-          <div class="card">
-            <div class="card-header">
-              <span class="card-title">Services Catalog</span>
-              <span class="badge badge-accent">{{serviceItems.length}} services</span>
-            </div>
-            <div style="padding:20px;">
-              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;">
-                <div v-for="item in serviceItems" :key="item.id" class="inv-card">
-                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
-                    <div>
-                      <div style="font-weight:600;font-size:14px;margin-bottom:4px;">{{item.emoji}} {{item.name}}</div>
-                      <div style="font-size:12px;color:var(--text3);">AED {{item.price.toFixed(2)}}</div>
-                      <div style="font-size:12px;color:var(--text2);margin-top:4px;">SKU {{item.sku}}</div>
-                    </div>
-                    <button type="button" @click="deleteProduct(item)" class="btn-sm" style="border-color:var(--red);color:var(--red);" title="Remove service">Remove</button>
+          <div style="padding:20px;">
+            <div v-if="isLoadingServiceOrders" style="text-align:center;padding:24px;color:var(--text3);">Loading service orders…</div>
+            <div v-else class="service-orders-grid">
+              <div v-for="serviceOrder in serviceOrders" :key="serviceOrder.id" class="service-order-card">
+                <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;">
+                  <div>
+                    <div style="font-weight:700;">#SV{{serviceOrder.id.toString().padStart(5,'0')}}</div>
+                    <div style="font-size:12px;color:var(--text3);margin-top:3px;">{{new Date(serviceOrder.created_at).toLocaleString()}}</div>
                   </div>
-                  <div v-if="pricingEdits[item.id]" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
-                    <label style="font-size:11px;color:var(--text3);">Delivery cost (AED)
-                      <input v-model.number="pricingEdits[item.id].cost_price" type="number" min="0" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
-                    </label>
-                    <label style="font-size:11px;color:var(--text3);">Sale price (AED)
-                      <input v-model.number="pricingEdits[item.id].price" type="number" min="0.01" step="0.01" class="search-input" style="width:100%;margin-top:4px;">
-                    </label>
-                  </div>
-                  <button type="button" @click="saveItemPricing(item)" class="btn-sm" style="width:100%;margin-top:10px;">Save Service Cost & Price</button>
+                  <span class="status-pill" :class="'status-' + serviceOrder.status">{{serviceOrder.status.replace('_',' ')}}</span>
+                </div>
+                <div style="font-size:13px;line-height:1.7;">
+                  <div><strong>{{serviceOrder.customer_name}}</strong></div>
+                  <div>{{serviceOrder.contact_info}}</div>
+                  <div style="color:var(--accent2);font-weight:600;">{{serviceOrder.service_item_name}}</div>
+                  <div style="color:var(--text2);">{{serviceOrder.damage_description}}</div>
+                  <div style="font-size:11px;color:var(--text3);margin-top:6px;">Elapsed {{elapsedDays(serviceOrder.created_at, serviceOrder.completed_at)}} day(s)</div>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:14px;">
+                  <button type="button" class="btn-sm" style="flex:1;" @click="openServiceOrder(serviceOrder)">View Details</button>
+                  <button type="button" v-if="serviceOrder.status === 'received'" class="btn-sm" style="flex:1;border-color:#f59e0b;color:#92400e;" @click="startServiceOrder(serviceOrder)">Start</button>
+                  <button type="button" v-if="serviceOrder.status !== 'completed'" class="btn-sm" style="flex:1;border-color:var(--green);color:var(--green);" @click="openCompleteServiceOrder(serviceOrder)">Complete</button>
                 </div>
               </div>
-              <div v-if="serviceItems.length === 0" style="text-align:center;padding:24px;color:var(--text3);">No services in the catalog yet. Run the latest Supabase schema to add the sample services.</div>
+              <div v-if="serviceOrders.length === 0" style="grid-column:1/-1;text-align:center;padding:32px;color:var(--text3);">No service orders yet. Create one from the POS Services tab.</div>
             </div>
           </div>
+        </div>
       </div>
 
       <!-- ANALYTICS -->
@@ -1044,7 +1133,7 @@
       <div v-if="lastDiscount > 0" class="receipt-row" style="color:var(--purple);">
         <span>Loyalty Discount (5%)</span><span>−AED {{lastDiscount.toFixed(2)}}</span>
       </div>
-      <div class="receipt-row"><span>VAT (5%)</span><span>AED {{lastTax.toFixed(2)}}</span></div>
+      <div class="receipt-row"><span>VAT (5%) {{lastTax > 0 ? '' : '— Not Applied'}}</span><span>AED {{lastTax.toFixed(2)}}</span></div>
       <div class="receipt-total">
         <span>Total Paid</span>
         <span style="color:var(--accent2);">AED {{lastTotal.toFixed(2)}}</span>
@@ -1161,6 +1250,7 @@ createApp({
     const selectedCustomerId = ref('');
     const customerDropdownOpen = ref(false);
     const applyLoyaltyDiscount = ref(false);
+    const applyVAT = ref(false);
     const custSearch = ref('');
     const order = ref([]);
     const toast = ref('');
@@ -1229,7 +1319,11 @@ createApp({
       isLoggedIn.value = true;
       if (profile.role === 'cashier') tab.value = 'pos';
       await Promise.all([fetchMenuItems(), fetchCustomers()]);
-      if (profile.role === 'manager') await fetchSalesData();
+      if (profile.role === 'manager') {
+        await Promise.all([fetchSalesData(), fetchServiceOrders()]);
+      } else {
+        await fetchServiceOrders();
+      }
     }
 
     async function handleLogin() {
@@ -1283,7 +1377,21 @@ createApp({
       is_service: false,
       imageFile: null,
     });
-    const newService = ref({ sku: '', name: '', price: 15, cost_price: 5, emoji: '🛠️' });
+    const newServiceOrder = ref({
+      customer_name: '',
+      contact_info: '',
+      service_item_name: '',
+      damage_description: '',
+      password: '',
+      additional_info: ''
+    });
+    const serviceOrders = ref([]);
+    const selectedServiceOrder = ref(null);
+    const serviceOrderToComplete = ref(null);
+    const serviceCompletion = ref({ cost_price: 0, sale_price: 0, apply_vat: false });
+    const isCreatingServiceOrder = ref(false);
+    const isCompletingServiceOrder = ref(false);
+    const isLoadingServiceOrders = ref(false);
 
     // Customer search
     const customerSearch = ref('');
@@ -1472,6 +1580,132 @@ createApp({
       return categoryIcons[category] || (brand === 'Apple' ? '📱' : '📦');
     }
 
+    function encodeCostCode(value) {
+      const digits = ['y', 'K', 'o', 'd', 'a', 'r', 's', 'e', 'n', 't'];
+      const text = String(Math.max(0, Math.round(Number(value) || 0)));
+      return text.split('').map(char => {
+        if (char === '0') return 'y';
+        if (/[1-9]/.test(char)) return digits[Number(char)];
+        return '';
+      }).join('');
+    }
+
+    function elapsedDays(createdAt, completedAt) {
+      const start = new Date(createdAt).getTime();
+      const end = completedAt ? new Date(completedAt).getTime() : Date.now();
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
+      return Math.max(0, Math.floor((end - start) / 86400000));
+    }
+
+    async function fetchServiceOrders() {
+      if (!supabaseClient) return;
+      isLoadingServiceOrders.value = true;
+      try {
+        const { data, error } = await supabaseClient
+          .from('service_orders')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (error) throw error;
+        serviceOrders.value = (data || []).map(order => ({
+          ...order,
+          cost_price: Number(order.cost_price || 0),
+          sale_price: Number(order.sale_price || 0),
+          tax: Number(order.tax || 0),
+          total_amount: Number(order.total_amount || 0)
+        }));
+      } catch (error) {
+        console.error('Service orders query failed:', error);
+        showToast(`Could not load service orders: ${error.message}`);
+      } finally {
+        isLoadingServiceOrders.value = false;
+      }
+    }
+
+    async function createServiceOrder() {
+      if (isCreatingServiceOrder.value) return;
+      isCreatingServiceOrder.value = true;
+      try {
+        const order = newServiceOrder.value;
+        const { error } = await supabaseClient.rpc('create_service_order', {
+          p_customer_name: order.customer_name,
+          p_contact_info: order.contact_info,
+          p_service_item_name: order.service_item_name,
+          p_damage_description: order.damage_description,
+          p_password: order.password || null,
+          p_additional_info: order.additional_info || null
+        });
+        if (error) throw error;
+        showToast('Service order placed.');
+        newServiceOrder.value = {
+          customer_name: '', contact_info: '', service_item_name: '',
+          damage_description: '', password: '', additional_info: ''
+        };
+        await fetchServiceOrders();
+      } catch (error) {
+        console.error('Service order creation failed:', error);
+        showToast(`Could not place service order: ${error.message}`);
+      } finally {
+        isCreatingServiceOrder.value = false;
+      }
+    }
+
+    function openServiceOrder(order) {
+      selectedServiceOrder.value = { ...order };
+    }
+
+    async function startServiceOrder(order) {
+      try {
+        const { error } = await supabaseClient
+          .from('service_orders')
+          .update({ status: 'in_progress' })
+          .eq('id', order.id);
+        if (error) throw error;
+        showToast('Service marked in progress.');
+        await fetchServiceOrders();
+      } catch (error) {
+        console.error('Could not start service:', error);
+        showToast(`Could not start service: ${error.message}`);
+      }
+    }
+
+    function openCompleteServiceOrder(order) {
+      selectedServiceOrder.value = null;
+      serviceOrderToComplete.value = { ...order };
+      serviceCompletion.value = {
+        cost_price: 0,
+        sale_price: 0,
+        apply_vat: false
+      };
+    }
+
+    async function completeServiceOrder() {
+      if (!serviceOrderToComplete.value || isCompletingServiceOrder.value) return;
+      const cost = Number(serviceCompletion.value.cost_price);
+      const sale = Number(serviceCompletion.value.sale_price);
+      if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(sale) || sale < cost) {
+        showToast('Enter a sale price that is equal to or above the actual cost.');
+        return;
+      }
+      isCompletingServiceOrder.value = true;
+      try {
+        const { error } = await supabaseClient.rpc('complete_service_order', {
+          p_service_order_id: serviceOrderToComplete.value.id,
+          p_cost_price: cost,
+          p_sale_price: sale,
+          p_apply_vat: serviceCompletion.value.apply_vat
+        });
+        if (error) throw error;
+        showToast('Service completed and sale recorded.');
+        serviceOrderToComplete.value = null;
+        await Promise.all([fetchServiceOrders(), fetchSalesData(), fetchTransactions()]);
+      } catch (error) {
+        console.error('Service completion failed:', error);
+        showToast(`Could not complete service: ${error.message}`);
+      } finally {
+        isCompletingServiceOrder.value = false;
+      }
+    }
+
     function productImageUrl(path) {
       return path || '';
     }
@@ -1538,10 +1772,11 @@ createApp({
       isCompletingSale.value = true;
       try {
         const { data: result, error } = await supabaseClient.rpc('complete_sale', {
-          p_items: order.value.map(row => ({ item_id: row.item.id, qty: row.qty })),
+          p_items: order.value.map(row => ({ item_id: row.item.id, qty: row.qty, sale_price: row.salePrice })),
           p_customer_id: selectedCustomerId.value || null,
           p_payment_method: paymentMethod.value,
-          p_apply_loyalty_discount: applyLoyaltyDiscount.value
+          p_apply_loyalty_discount: applyLoyaltyDiscount.value,
+          p_apply_vat: applyVAT.value
         });
         if (error) throw error;
         lastOrder.value = result.items.map(line => {
@@ -1572,6 +1807,7 @@ createApp({
         selectedCustomerId.value = '';
         customerSearch.value = '';
         applyLoyaltyDiscount.value = false;
+        applyVAT.value = false;
         showToast(hasProducts ? 'Sale recorded and stock deducted.' : 'Sale recorded.');
         await Promise.all([fetchInventory(), fetchCustomers(), fetchSalesData()]);
       } catch (error) {
@@ -1636,7 +1872,7 @@ createApp({
       return customers.value.filter(c => c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q));
     });
 
-    const subtotal = computed(() => order.value.reduce((sum, r) => sum + r.item.price * r.qty, 0));
+    const subtotal = computed(() => order.value.reduce((sum, r) => sum + r.salePrice * r.qty, 0));
     const canApplyLoyaltyDiscount = computed(() =>
       Boolean(selectedCustomer.value &&
       selectedCustomer.value.points >= loyaltyRewardThreshold &&
@@ -1645,7 +1881,7 @@ createApp({
     const loyaltyDiscount = computed(() =>
       applyLoyaltyDiscount.value && canApplyLoyaltyDiscount.value ? subtotal.value * 0.05 : 0
     );
-    const tax = computed(() => (subtotal.value - loyaltyDiscount.value) * 0.05);
+    const tax = computed(() => applyVAT.value ? (subtotal.value - loyaltyDiscount.value) * 0.05 : 0);
     const total = computed(() => subtotal.value - loyaltyDiscount.value + tax.value);
     const totalItems = computed(() => order.value.reduce((s, r) => s + r.qty, 0));
 
@@ -1680,7 +1916,13 @@ createApp({
       if (!canOrder(item)) { showToast(`Stock low: Cannot add more ${item.name}`); return; }
       const existing = order.value.find(r => r.item.id === item.id);
       if (existing) existing.qty++;
-      else order.value.push({ item, qty: 1 });
+      else order.value.push({
+        item,
+        qty: 1,
+        salePrice: item.is_service
+          ? item.price
+          : Math.max(Number(item.cost_price || 0), Number(item.price || 0) * 1)
+      });
     }
 
     function increaseQty(id) {
@@ -1764,40 +2006,6 @@ createApp({
       } catch (error) {
         console.error('Product creation failed:', error);
         showToast(`Could not add product: ${error.message}`);
-      }
-    }
-
-    async function addNewService() {
-      const service = newService.value;
-      if (!service.sku || !service.name || !Number.isFinite(service.price) || service.price <= 0 ||
-          !Number.isFinite(service.cost_price) || service.cost_price < 0) {
-        showToast('Enter a service SKU, name, sale price, and non-negative delivery cost.');
-        return;
-      }
-
-      try {
-        const { error } = await supabaseClient.from('menu_items').insert({
-          sku: service.sku,
-          brand: 'MobWiz',
-          model: service.name,
-          name: service.name,
-          category: 'Services',
-          price: service.price,
-          cost_price: service.cost_price,
-          stock: 0,
-          min_stock: 0,
-          max_stock: 0,
-          unit: 'service',
-          emoji: service.emoji,
-          is_service: true
-        });
-        if (error) throw error;
-        showToast('Service added to the catalog.');
-        newService.value = { sku: '', name: '', price: 15, cost_price: 5, emoji: '🛠️' };
-        await fetchInventory();
-      } catch (error) {
-        console.error('Service creation failed:', error);
-        showToast(`Could not add service: ${error.message}`);
       }
     }
 
@@ -2292,13 +2500,17 @@ createApp({
 
     return {
       tab, sidebarHidden, activeCat, posType, posSearch, order, selectedCustomerId, customerDropdownOpen, selectPOSCustomer,
-      applyLoyaltyDiscount, canApplyLoyaltyDiscount, loyaltyRewardThreshold, productIcons, setPOSItemType,
+      applyLoyaltyDiscount, applyVAT, canApplyLoyaltyDiscount, loyaltyRewardThreshold, productIcons, setPOSItemType,
       custSearch, inventory, menuItems, customers, closeCustomerDropdown, productItems, serviceItems, pricingEdits,
       categories, filteredMenuItems, filteredCustomers, filteredPOSCustomers, selectedCustomer, subtotal, loyaltyDiscount,
       tax, total, totalItems, lowStockCount, criticalCount, completedSales, todaySales, todayProfit, isCompletingSale,
       toast, showReceipt, lastOrder, lastDiscount, lastTax, lastTotal, lastCustomerName, lastOrderId, lastEarnedPoints, lastPaymentMethod, currentTime,
       paymentMethod, transactions, selectedTransaction, isLoadingTransactions, hasMoreTransactions, isLoadingTransactionDetails, fetchTransactions, voidTransaction, viewTransaction,
-      newItem, addNewProduct, productCategories, newService, addNewService,
+      newItem, addNewProduct, productCategories,
+      newServiceOrder, serviceOrders, selectedServiceOrder, serviceOrderToComplete, serviceCompletion,
+      isCreatingServiceOrder, isCompletingServiceOrder, isLoadingServiceOrders,
+      fetchServiceOrders, createServiceOrder, openServiceOrder, startServiceOrder, openCompleteServiceOrder, completeServiceOrder,
+      encodeCostCode, elapsedDays,
       customerSearch, showNewCustomerForm, newCustomer, addNewCustomer,
       inventorySearch, filteredInventory,
       addToOrder, increaseQty, decreaseQty, removeFromOrder, completeSale, downloadCSV, downloadSalesCSV,
